@@ -17,6 +17,8 @@ import {
 } from '../../services/LorcanaService';
 import { useTheme } from '../../context/ThemeContext';
 import { imageCacheService, type DownloadProgress, type CacheStats } from '../../services/ImageCacheService';
+import { BackupError, summarizeBackup } from '../../services/BackupService';
+import { pickBackup, restoreWithUndo, shareBackup } from '../../services/backupFiles';
 
 
 interface SettingsSectionProps {
@@ -85,6 +87,7 @@ const SettingsScreen = () => {
     const [downloadProgress, setDownloadProgress] = useState<DownloadProgress | null>(null);
     const [cacheStats, setCacheStats] = useState<CacheStats | null>(null);
     const [isDownloadingImages, setIsDownloadingImages] = useState(false);
+    const [backupBusy, setBackupBusy] = useState<'backup' | 'restore' | null>(null);
 
     // Load cache stats on component mount
     useEffect(() => {
@@ -162,12 +165,74 @@ const SettingsScreen = () => {
         );
     };
 
-    const handleBackup = () => {
-        Alert.alert('Coming Soon', 'Backup functionality will be available in a future update.');
+    const handleBackup = async () => {
+        setBackupBusy('backup');
+        try {
+            await shareBackup();
+        } catch (error) {
+            console.error('[Settings] Backup failed:', error);
+            Alert.alert('Backup failed', 'The backup file could not be created. Please try again.');
+        } finally {
+            setBackupBusy(null);
+        }
     };
 
-    const handleRestore = () => {
-        Alert.alert('Coming Soon', 'Restore functionality will be available in a future update.');
+    const runRestore = async (backup: NonNullable<Awaited<ReturnType<typeof pickBackup>>>) => {
+        setBackupBusy('restore');
+        try {
+            const undo = await restoreWithUndo(backup);
+            Alert.alert('Backup restored', 'Your collections, decks and watchlist now match the backup.', [
+                {
+                    text: 'Undo',
+                    onPress: async () => {
+                        try {
+                            await undo();
+                            Alert.alert('Restore undone', 'Your data is back to how it was before the restore.');
+                        } catch (error) {
+                            console.error('[Settings] Undo restore failed:', error);
+                            Alert.alert('Undo failed', 'Your data could not be put back.');
+                        }
+                    },
+                },
+                { text: 'OK' },
+            ]);
+        } catch (error) {
+            console.error('[Settings] Restore failed:', error);
+            Alert.alert('Restore failed', 'Nothing was changed. The backup could not be restored.');
+        } finally {
+            setBackupBusy(null);
+        }
+    };
+
+    const handleRestore = async () => {
+        let backup;
+        try {
+            backup = await pickBackup();
+        } catch (error) {
+            const message = error instanceof BackupError ? error.message : 'The file could not be read.';
+            Alert.alert('Cannot restore this file', message);
+            return;
+        }
+        if (!backup) {
+            return;
+        }
+        const s = summarizeBackup(backup);
+        const made = s.createdAt ? new Date(s.createdAt).toLocaleString() : 'an unknown date';
+        Alert.alert(
+            'Restore this backup?',
+            [
+                `Backup from ${made}:`,
+                `• ${s.collections} collections (${s.cardCopies} cards)`,
+                `• ${s.decks} decks`,
+                `• ${s.watchlist} watchlist cards`,
+                '',
+                'This replaces your current collections, decks and watchlist. You can undo it right after.',
+            ].join('\n'),
+            [
+                { text: 'Cancel', style: 'cancel' },
+                { text: 'Restore', style: 'destructive', onPress: () => runRestore(backup) },
+            ]
+        );
     };
 
     const handleClearData = () => {
@@ -313,14 +378,14 @@ const SettingsScreen = () => {
                 <SettingsItem
                     icon="cloud-upload-outline"
                     title="Backup Data"
-                    subtitle="Save your collection and watchlist"
-                    onPress={handleBackup}
+                    subtitle={backupBusy === 'backup' ? 'Creating backup…' : 'Save collections, decks and watchlist to a file'}
+                    onPress={backupBusy ? undefined : handleBackup}
                 />
                 <SettingsItem
                     icon="cloud-download-outline"
                     title="Restore Data"
-                    subtitle="Restore from backup"
-                    onPress={handleRestore}
+                    subtitle={backupBusy === 'restore' ? 'Restoring…' : 'Replace your data with a backup file'}
+                    onPress={backupBusy ? undefined : handleRestore}
                 />
                 <SettingsItem
                     icon="delete-outline"
