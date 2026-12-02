@@ -40,7 +40,9 @@ export function useVisibleCardPrices({
         [filteredAndSortedCards]
     );
 
-    // Load prices for visible cards from database
+    // Load prices for visible cards from the database, whatever their age. Only a
+    // card with no stored price at all is looked up online; the daily per-set
+    // refresh keeps the rest current (see the subscription below).
     useEffect(() => {
         const visibleCardIds = visibleCards.map(card => card.Unique_ID).join(',');
         const lastVisibleCardIds = lastVisibleCardsRef.current.map(card => card.Unique_ID).join(',');
@@ -53,7 +55,7 @@ export function useVisibleCardPrices({
 
         const loadPricesFromService = async () => {
             try {
-                const cachedPrices = await priceService.getRecentPricesForCards(visibleCards);
+                const cachedPrices = await priceService.getRecentPricesForCards(visibleCards, null);
                 if (Object.keys(cachedPrices).length > 0) {
                     setPriceCache(prev => ({ ...prev, ...cachedPrices }));
                 }
@@ -76,6 +78,18 @@ export function useVisibleCardPrices({
 
         loadPricesFromService();
     }, [visibleCards, getPrice, priceCache, setPriceCache]);
+
+    // When the background refresh finishes, re-read the on-screen cards' prices.
+    useEffect(() => priceService.onPricesRefreshed(() => {
+        const onScreen = lastVisibleCardsRef.current;
+        priceService.getRecentPricesForCards(onScreen, null)
+            .then(fresh => {
+                if (Object.keys(fresh).length > 0) {
+                    setPriceCache(prev => ({ ...prev, ...fresh }));
+                }
+            })
+            .catch(error => console.log('[useVisibleCardPrices] Error re-reading prices after refresh:', error));
+    }), [setPriceCache]);
 
     return { visibleCards };
 }

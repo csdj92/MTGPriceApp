@@ -108,9 +108,10 @@ class PriceService {
         return toStoredPrice(result.rows.item(0));
     }
 
+    /** Stored prices keyed by Unique_ID (or Name). maxAgeHours null = any age (no network). */
     async getRecentPricesForCards(
         cards: Array<Pick<PriceLookupCard, 'Unique_ID' | 'Name'>>,
-        maxAgeHours: number = DEFAULT_CACHE_HOURS
+        maxAgeHours: number | null = DEFAULT_CACHE_HOURS
     ): Promise<Record<string, LorcanaPrice>> {
         const uniqueCardIds = Array.from(
             new Set(
@@ -126,15 +127,14 @@ class PriceService {
 
         const db = await getLorcanaDatabase();
         const placeholders = uniqueCardIds.map(() => '?').join(', ');
-        const cutoff = toIsoCutoff(maxAgeHours);
+        const ageFilter = maxAgeHours === null ? '' : 'AND last_updated IS NOT NULL AND last_updated >= ?';
+        const params = maxAgeHours === null ? uniqueCardIds : [...uniqueCardIds, toIsoCutoff(maxAgeHours)];
 
         const [result] = await db.executeSql(
             `SELECT card_id, usd, usd_foil, tcgplayer_id
              FROM lorcana_card_prices
-             WHERE card_id IN (${placeholders})
-               AND last_updated IS NOT NULL
-               AND last_updated >= ?`,
-            [...uniqueCardIds, cutoff]
+             WHERE card_id IN (${placeholders}) ${ageFilter}`,
+            params
         );
 
         const byUniqueId: Record<string, LorcanaPrice> = {};
@@ -280,6 +280,26 @@ class PriceService {
     // batches of 10 via Promise.all) can't interleave their BEGIN/COMMIT pairs
     // on the shared connection.
     private writeQueue: Promise<unknown> = Promise.resolve();
+
+    private refreshListeners = new Set<() => void>();
+
+    /** Called after the background refresh writes new prices. Returns an unsubscribe function. */
+    onPricesRefreshed(listener: () => void): () => void {
+        this.refreshListeners.add(listener);
+        return () => {
+            this.refreshListeners.delete(listener);
+        };
+    }
+
+    private notifyPricesRefreshed(): void {
+        for (const listener of Array.from(this.refreshListeners)) {
+            try {
+                listener();
+            } catch (error) {
+                console.warn('[PriceService] Price refresh listener failed', error);
+            }
+        }
+    }
 
     private runExclusive<T>(fn: () => Promise<T>): Promise<T> {
         const result = this.writeQueue.then(fn, fn);
@@ -526,6 +546,9 @@ class PriceService {
         }
 
         await this.cleanupPriceHistory(15);
+        if (updated > 0) {
+            this.notifyPricesRefreshed();
+        }
         // Stale cards no listing returned (set failed to download, or card not on Lorcast).
         return { updated, skipped: stale.size };
     }
