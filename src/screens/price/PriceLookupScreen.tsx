@@ -26,6 +26,7 @@ import UnifiedScannedList from '../../components/price-lookup/UnifiedScannedList
 import { searchLorcanaCards } from '../../services/LorcanaService';
 import CardScanner from '../../components/CardScanner';
 import { OcrService } from '../../services/OcrService';
+import { ScanConfirmer } from '../../services/scanConfirmer';
 import { CardSearchService } from '../../services/CardSearchService';
 import { CollectionService } from '../../services/CollectionService';
 import type { OcrResult } from '../../types/card';
@@ -69,6 +70,7 @@ const PriceLookupScreen: React.FC<Props> = () => {
   const [isScanningPaused, setIsScanningPaused] = useState(false);
   const [isVerifying, setIsVerifying]           = useState(false);
   const isVerifyingRef                          = useRef(false);
+  const scanConfirmerRef                        = useRef(new ScanConfirmer<LorcanaDbCard>());
   const [reviewVisible, setReviewVisible]       = useState(false);
   const [newToCollectionCards, setNewToCollectionCards] = useState<Set<string>>(new Set());
 
@@ -86,7 +88,10 @@ const PriceLookupScreen: React.FC<Props> = () => {
     return () => sub.remove();
   }, [cameraActive]);
 
-  useEffect(() => { if (!cameraActive) setCameraModalShown(false); }, [cameraActive]);
+  useEffect(() => {
+    if (!cameraActive) setCameraModalShown(false);
+    scanConfirmerRef.current.reset();
+  }, [cameraActive]);
 
   useEffect(() => {
     let mounted = true;
@@ -126,10 +131,6 @@ const PriceLookupScreen: React.FC<Props> = () => {
       const preprocessed = OcrService.preprocessText(result.text);
       const mainName = result.isLorcana ? OcrService.preprocessText(result.mainName ?? '') : preprocessed;
       if (!mainName) return;
-      const duplicateKey = result.cardNumber
-        ? `${result.cardNumber}-${result.setNumber ?? selectedSet ?? ''}`
-        : mainName.toLowerCase().trim();
-      if (OcrService.checkDuplicate(duplicateKey)) return;
       isVerifyingRef.current = true;
       setIsVerifying(true);
       const identifyStart = Date.now();
@@ -143,23 +144,22 @@ const PriceLookupScreen: React.FC<Props> = () => {
         usdFoil: found?.kind === 'single' ? (found.card as LorcanaDbCard).prices?.usd_foil ?? null : null,
         ms: Date.now() - identifyStart,
       }));
-      if (!found) { showScanFeedback('Card not recognised'); return; }
-      if (found.kind === 'multiple') {
-        if (found.cards.length === 1) {
-          const card = found.cards[0] as LorcanaDbCard;
-          await CollectionService.addLorcanaCard(card);
-          addLorcanaCard(card);
-          setNewToCollectionCards(prev => new Set(prev).add(card.Unique_ID));
-        } else {
-          setMultiCards(found.cards as LorcanaDbCard[]);
-          setMultiModalVisible(true);
-          setIsScanningPaused(true);
-        }
-      } else {
-        const card = found.card as LorcanaDbCard;
-        await CollectionService.addLorcanaCard(card);
-        addLorcanaCard(card);
-        setNewToCollectionCards(prev => new Set(prev).add(card.Unique_ID));
+      // One frame is not enough: act only when reads agree (see scanConfirmer.ts).
+      const identified = !found ? null
+        : found.kind === 'multiple' && found.cards.length === 1
+          ? { kind: 'single' as const, card: found.cards[0] as LorcanaDbCard }
+          : found.kind === 'single'
+            ? { kind: 'single' as const, card: found.card as LorcanaDbCard }
+            : { kind: 'multiple' as const, cards: found.cards as LorcanaDbCard[] };
+      const next = scanConfirmerRef.current.observe(identified);
+      if (next.action === 'accept') {
+        await CollectionService.addLorcanaCard(next.card);
+        addLorcanaCard(next.card);
+        setNewToCollectionCards(prev => new Set(prev).add(next.card.Unique_ID));
+      } else if (next.action === 'pick') {
+        setMultiCards(next.cards);
+        setMultiModalVisible(true);
+        setIsScanningPaused(true);
       }
     } catch (err) {
       console.error('[PriceLookup] OCR processing error', err);

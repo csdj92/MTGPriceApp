@@ -41,7 +41,17 @@ const KEYWORD_WORDS =
 // Rejects type and footer lines: only keywords and separators, or the footer's marks.
 const KEYWORD_LINE = new RegExp('^(?:\\s*(?:' + KEYWORD_WORDS + '|[•·|-]))+\\s*$', 'i');
 const FOOTER_MARKS = /™|©|Illustrated|Disney Lorcana|Collector Number/i;
-const NATIVE_KEYWORDS = {test: (s: string) => KEYWORD_LINE.test(s) || FOOTER_MARKS.test(s)};
+// The collector line misread ("241204-EN- 14"), and misread classifications ("Dreomborn").
+const COLLECTOR_LIKE = /\d{4,}|\d\s*[-•·.]?\s*(EN|DE|FR|IT|JA|ZH)\b/i;
+const CLASSIFICATION = /(?:dr|fl|st[o0]r)\w{0,4}b[o0]rn\b/i;
+const NATIVE_KEYWORDS = {
+  test: (s: string) => KEYWORD_LINE.test(s) || FOOTER_MARKS.test(s) || COLLECTOR_LIKE.test(s) || CLASSIFICATION.test(s),
+};
+const tooManyDigitsForName = (s: string) => {
+  const digits = (s.match(/\d/g) ?? []).length;
+  const letters = (s.match(/\p{L}/gu) ?? []).length;
+  return digits >= 3 || digits * 2 > letters;
+};
 
 type Card = {Unique_ID: string; Name: string; Set_Num: number | null; Card_Num: number | null};
 type Ocr = {mainName: string; subtype: string | null; cardNumber: string | null; setNumber: number | null};
@@ -65,7 +75,7 @@ const nativeFields = (c: Card) => {
   const upper = base.toUpperCase();
   return {
     name: upper,
-    nameCapturable: NATIVE_NAME.test(upper) && !NATIVE_KEYWORDS.test(upper),
+    nameCapturable: NATIVE_NAME.test(upper) && !NATIVE_KEYWORDS.test(upper) && !tooManyDigitsForName(upper),
     version: version && NATIVE_VERSION.test(version) && !NATIVE_KEYWORDS.test(version) ? version : null,
     collector: c.Card_Num ? String(c.Card_Num) : null,
   };
@@ -217,5 +227,57 @@ describe('identify accuracy (matching stage)', () => {
         none: true,
       });
     }
+  });
+});
+
+// Real reads from the phone (2026-12-02) where the name and the collector number disagree.
+describe('name and collector number disagree', () => {
+  const ids = (found: any) => (!found ? [] : found.kind === 'single' ? [found.card.Unique_ID] : found.cards.map((c: any) => c.Unique_ID));
+
+  it('trusts a real card name over a misread number (MERLIN #227 read as #221, which is Toulouse)', async () => {
+    const found = await findLorcanaCard('MERLIN', '', null, '221', 14);
+    expect(ids(found)).not.toContain('14-221');
+    // Of the Merlins in set 14, the one whose number is one digit off the read number.
+    expect(found).toMatchObject({kind: 'single', card: {Unique_ID: '14-227'}});
+  });
+
+  it('still trusts the number when the name read is not a real name (AXT80 #241)', async () => {
+    const found = await findLorcanaCard('AXT80', 'ES Dreomborn Hero', null, '241', 14);
+    expect(found).toMatchObject({kind: 'single', card: {Unique_ID: '14-241'}});
+  });
+
+  it('still matches when name and number agree (CINDERELA #242)', async () => {
+    const found = await findLorcanaCard('CINDERELA', 'Unintentional lcon', null, '242', 14);
+    expect(found).toMatchObject({kind: 'single', card: {Unique_ID: '14-242'}});
+  });
+});
+
+describe('native line filter (mirror of LiveOcr.kt)', () => {
+  const asName = (s: string) => NATIVE_NAME.test(s) && !NATIVE_KEYWORDS.test(s) && !tooManyDigitsForName(s);
+  const asSubtitle = (s: string) => NATIVE_VERSION.test(s) && !NATIVE_KEYWORDS.test(s);
+
+  it.each(['2411204- EN 14', '24V204-EN- 14', '241204-EN- 14', '2421204 -EN.4', '236204-EN- 14', 'AXT80', 'O4'])(
+    'rejects %s as a card name (phone reads)',
+    line => expect(asName(line)).toBe(false),
+  );
+  it.each(['ES Dreomborn Hero', 'S Dreomborn Mentor Sorcerer'])('rejects %s as a subtitle', line =>
+    expect(asSubtitle(line)).toBe(false),
+  );
+  it('still accepts every real name and subtitle in the catalog that it did before', () => {
+    const rows = mockDb.all('SELECT DISTINCT Name FROM lorcana_cards') as Array<{Name: string}>;
+    const lostNames = new Set<string>();
+    const lostSubtitles = new Set<string>();
+    for (const {Name} of rows) {
+      const [base, ...rest] = Name.split(' - ');
+      const upper = base.toUpperCase();
+      if (NATIVE_NAME.test(upper) && !KEYWORD_LINE.test(upper) && !FOOTER_MARKS.test(upper) && !asName(upper)) {
+        lostNames.add(upper);
+      }
+      const sub = rest.join(' - ');
+      if (sub && NATIVE_VERSION.test(sub) && !KEYWORD_LINE.test(sub) && !FOOTER_MARKS.test(sub) && !asSubtitle(sub)) {
+        lostSubtitles.add(sub);
+      }
+    }
+    expect({names: [...lostNames], subtitles: [...lostSubtitles]}).toEqual({names: [], subtitles: []});
   });
 });

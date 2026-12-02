@@ -55,6 +55,16 @@ const matchesSubtype = (card: LorcanaCard, normalizedSubtype: string): boolean =
  * Service responsible for searching the local database for a card by name.
  * Handles both exact and fuzzy matches, and fetches price data for single results.
  */
+/** True if the read name is, or is one OCR slip from, a real card name. */
+const isRealCardName = async (mainName: string): Promise<boolean> => {
+  const read = normalizeBaseName(mainName);
+  if (read.length < 3) {
+    return false;
+  }
+  const names = await getLorcanaBaseNames();
+  return names.some(name => normalizeBaseName(name) === read) || closestNames(mainName, names).length > 0;
+};
+
 export const CardSearchService = {
   /**
    * Search for a Lorcana card by name, optional subtype, and optional set filter.
@@ -100,6 +110,10 @@ export const CardSearchService = {
           );
           narrowedByName = collectorResults.filter(card => close.has(getCardBaseName(card.Name)));
         }
+        // The number's card has a different name from the one read. If the read name is a real
+        // card name, the number was misread (227 -> 221): search by name instead, below.
+        const nameContradictsNumber =
+          narrowedByName.length === 0 && (await isRealCardName(mainName));
         let resolvedResults = narrowedByName.length > 0 ? narrowedByName : collectorResults;
 
         if (resolvedResults.length > 1 && normalizedSubtype.length >= 3) {
@@ -109,7 +123,9 @@ export const CardSearchService = {
           }
         }
 
-        if (resolvedResults.length === 1) {
+        if (nameContradictsNumber) {
+          Logger.debug(`[CardSearchService] "${mainName}" is not card #${parsedCardNumber}; searching by name`);
+        } else if (resolvedResults.length === 1) {
           const cardWithPrice = await getLorcanaCardWithPrice(resolvedResults[0].Unique_ID);
           if (cardWithPrice) {
             return { kind: 'single', card: cardWithPrice };
@@ -117,10 +133,12 @@ export const CardSearchService = {
           return { kind: 'single', card: resolvedResults[0] };
         }
 
-        Logger.debug(
-          `[CardSearchService] Multiple collector matches (${resolvedResults.length}) for card #${parsedCardNumber}`
-        );
-        return { kind: 'multiple', cards: resolvedResults };
+        if (!nameContradictsNumber) {
+          Logger.debug(
+            `[CardSearchService] Multiple collector matches (${resolvedResults.length}) for card #${parsedCardNumber}`
+          );
+          return { kind: 'multiple', cards: resolvedResults };
+        }
       }
     }
 
@@ -159,8 +177,19 @@ export const CardSearchService = {
       parsedSetNumber !== null
         ? results.filter(card => toPositiveInt(card.Set_Num) === parsedSetNumber)
         : results;
-    const resolvedNameResults =
+    let resolvedNameResults =
       narrowedBySetNumber.length > 0 ? narrowedBySetNumber : results;
+    if (parsedCardNumber !== null && resolvedNameResults.length > 1) {
+      // A number was read but matched no card of this name: prefer the one a digit away (227 read as 221).
+      const read = String(parsedCardNumber);
+      const nearNumber = resolvedNameResults.filter(card => {
+        const num = toPositiveInt(card.Card_Num);
+        return num !== null && String(num).length === read.length && editDistance(String(num), read, 1) <= 1;
+      });
+      if (nearNumber.length > 0) {
+        resolvedNameResults = nearNumber;
+      }
+    }
     if (!resolvedNameResults || resolvedNameResults.length === 0) {
       Logger.debug(`[CardSearchService] No results for: "${mainName}"`);
       return null;

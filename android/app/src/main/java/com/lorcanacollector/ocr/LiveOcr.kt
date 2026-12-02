@@ -88,6 +88,10 @@ class LiveOcr(reactContext: ReactApplicationContext) : ReactContextBaseJavaModul
                 "Shift|Exert|Evasive|Illustrated|Collector|Number|Disney Lorcana|[•·|-]))+\\s*\$"
         )
         private val FOOTER_MARKS_REGEX = Regex("(?i)\\u2122|\\u00A9|Illustrated|Disney Lorcana|Collector Number")
+        // The collector line ("241/204 • EN • 14") misread: a long digit run, or digits by a language code.
+        private val COLLECTOR_LIKE_REGEX = Regex("(?i)\\d{4,}|\\d\\s*[-\\u2022\\u00B7.]?\\s*(EN|DE|FR|IT|JA|ZH)\\b")
+        // Type-line classifications, misread too ("Dreomborn"); not "Stubborn" or "Born Leader".
+        private val CLASSIFICATION_REGEX = Regex("(?i)(?:dr|fl|st[o0]r)\\w{0,4}b[o0]rn\\b")
         private val LORCANA_STATS_REGEX = Regex("^(\\d+)\\s*[⬥⭒]\\s*[|]\\s*(\\d+)\\s*[⬥⭒]\$")
         private val LORCANA_INK_COST_REGEX = Regex("^(\\d+)\\s*[⬥⭒]\$")
         private val LORCANA_COLLECTOR_REGEX =
@@ -524,7 +528,18 @@ class LiveOcr(reactContext: ReactApplicationContext) : ReactContextBaseJavaModul
     }
 
     private fun isTypeOrFooterLine(line: String): Boolean =
-        KEYWORD_LINE_REGEX.matches(line) || FOOTER_MARKS_REGEX.containsMatchIn(line)
+        KEYWORD_LINE_REGEX.matches(line) ||
+            FOOTER_MARKS_REGEX.containsMatchIn(line) ||
+            COLLECTOR_LIKE_REGEX.containsMatchIn(line) ||
+            CLASSIFICATION_REGEX.containsMatchIn(line)
+
+    // Card names rarely contain digits (4*TOWN, 99 PUPPIES, I2I): reject lines with
+    // 3+ digits or more digits than half the letters ("AXT80", "O4").
+    private fun hasTooManyDigitsForName(line: String): Boolean {
+        val digits = line.count { it.isDigit() }
+        val letters = line.count { it.isLetter() }
+        return digits >= 3 || digits * 2 > letters
+    }
 
     private fun normalizeCollectorLine(line: String): String {
         return line
@@ -982,7 +997,7 @@ class LiveOcr(reactContext: ReactApplicationContext) : ReactContextBaseJavaModul
 
         for (i in allLines.indices) {
             val line = allLines[i]
-            if (!LORCANA_NAME_REGEX.matches(line) || isTypeOrFooterLine(line)) continue
+            if (!LORCANA_NAME_REGEX.matches(line) || isTypeOrFooterLine(line) || hasTooManyDigitsForName(line)) continue
 
             val info = lineInfoMap[line]
             val cleanName = if (info != null) {
@@ -1002,6 +1017,7 @@ class LiveOcr(reactContext: ReactApplicationContext) : ReactContextBaseJavaModul
                     rebuilt.isNotEmpty() &&
                         LORCANA_NAME_REGEX.matches(rebuilt) &&
                         !isTypeOrFooterLine(rebuilt) &&
+                        !hasTooManyDigitsForName(rebuilt) &&
                         (rebuiltLength >= originalLength - 1 || preservedRatio >= 0.8f)
 
                 if (shouldUseRebuilt) rebuilt else line
