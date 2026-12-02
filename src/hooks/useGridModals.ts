@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback, useEffect, useRef } from 'react';
 import type { LorcanaCardWithPrice } from '../types/lorcana';
 import { priceService } from '../services/PriceService';
 import { getLorcanaCardWithPrice } from '../services/LorcanaService';
@@ -48,7 +48,7 @@ export function useGridModals({
 }: UseGridModalsParams) {
     const [selectedCard, setSelectedCard] = useState<LorcanaCardWithPrice | null>(null);
     const [showVersionModal, setShowVersionModal] = useState(false);
-    const [availableVersions, setAvailableVersions] = useState<LorcanaCardWithPrice[]>([]);
+    const [availableVersions] = useState<LorcanaCardWithPrice[]>([]);
     const [showQuickQuantity, setShowQuickQuantity] = useState(false);
     const [quickQuantityCard, setQuickQuantityCard] = useState<LorcanaCardWithPrice | null>(null);
 
@@ -80,6 +80,12 @@ export function useGridModals({
     }, [cards, quickQuantityCard]);
 
     // Load prices for version modal versions
+    // Read the cache through a ref: this effect writes to it, so depending on it would loop.
+    const priceCacheRef = useRef(priceCache);
+    useEffect(() => {
+        priceCacheRef.current = priceCache;
+    }, [priceCache]);
+
     useEffect(() => {
         const loadVersionPricesFromService = async () => {
             if (showVersionModal && availableVersions.length > 0) {
@@ -92,7 +98,7 @@ export function useGridModals({
                     for (const card of availableVersions) {
                         const cardId = card.Unique_ID || card.Name;
                         if (!cardId) continue;
-                        if (!priceCache[cardId] && !cachedPrices[cardId]) {
+                        if (!priceCacheRef.current[cardId] && !cachedPrices[cardId]) {
                             getPrice(card, { skipRecentCacheLookup: true });
                         }
                     }
@@ -103,7 +109,7 @@ export function useGridModals({
         };
 
         loadVersionPricesFromService();
-    }, [showVersionModal, availableVersions, getPrice]);
+    }, [showVersionModal, availableVersions, getPrice, setPriceCache]);
 
     const openCardDetail = useCallback(async (card: LorcanaCardWithPrice) => {
         setSelectedCard(card);

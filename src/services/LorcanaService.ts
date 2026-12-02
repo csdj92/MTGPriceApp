@@ -1,5 +1,4 @@
 import { SQLiteDatabase, enablePromise } from 'react-native-sqlite-storage'
-import RNFS from 'react-native-fs'
 import { updateAllImageUrlsInDatabase } from '../utils/imageUtils'
 import { LorcanaCard, LorcanaCardWithPrice, PartialLorcanaCardWithPrice } from '../types/lorcana'
 import DatabaseInitializer from './DatabaseInitializer'
@@ -21,16 +20,6 @@ import { removeLegacyBundledRows } from './migrations/legacyBundledRows'
 
 // Enable promise support for SQLite
 enablePromise(true)
-
-// Function to get the latest set API URL dynamically
-const getLatestSetApiUrl = (setNumber: number = 10): string => {
-    return `https://api.lorcast.com/v0/sets/${setNumber}/cards`;
-};
-
-// Function to get set API URL for a specific set
-const getSetApiUrl = (setNumber: number): string => {
-    return `https://api.lorcast.com/v0/sets/${setNumber}/cards`;
-};
 
 /**
  * Sync sets from Lorcast API to local database
@@ -750,7 +739,7 @@ export const initializeLorcanaDatabase = async (
     if (initializationPromise) {
         try {
             return await initializationPromise;
-        } catch (err) {
+        } catch {
             console.error('[LorcanaService] Previous initialization failed, retrying…');
             // fall through to retry
         }
@@ -1453,7 +1442,7 @@ export const addCardToLorcanaCollection = async (
 // Flag: the per-set collection setup only needs to run once per app session
 let setCollectionsBootstrapped = false;
 
-export const getLorcanaSetCollections = async (forceRefresh: boolean = false): Promise<Array<{
+export const getLorcanaSetCollections = async (_forceRefresh: boolean = false): Promise<Array<{
     cardCount: number
     id: string;
     name: string;
@@ -1963,18 +1952,6 @@ export const getLorcanaCollectionCards = async (collectionId: string, page: numb
     }
 };
 
-// Add function to delete a card from a collection
-export const deleteLorcanaCardFromCollection = async (cardId: string, collectionId: string): Promise<void> => {
-    try {
-        const db = await getDB();
-        await db.executeSql(
-            'UPDATE lorcana_cards SET collected = 0 WHERE Unique_ID = ?',
-            [cardId]
-        );
-    } catch (error) {
-        handleError('Error deleting card from collection', error);
-    }
-};
 
 // Add this new function to get missing cards for a set
 // Helper function to convert text set codes to numeric IDs
@@ -2200,7 +2177,7 @@ export const updateAllCardImages = async (batchSize = 25, startIndex = 0) => {
                 // Add short delay to avoid rate limiting
                 await new Promise(resolve => setTimeout(resolve, 100));
                 
-            } catch (error) {
+            } catch {
                 failedCount++;
             }
         }
@@ -2302,7 +2279,7 @@ export const forceRefreshAllLorcanaCards = async (
  * UPDATED: Now uses the new CardImportService
  * Fetch and import all cards for a specific set including Enchanted, Epic, and Iconic cards
  */
-export const getNewSetCards = async (setNumber: number = 10, forceUpdate: boolean = false) => {
+export const getNewSetCards = async (setNumber: number = 10, _forceUpdate: boolean = false) => {
     try {
         console.log(`[LorcanaService] Fetching set ${setNumber} cards using new CardImportService...`);
 
@@ -2793,7 +2770,7 @@ export const downloadLatestSetCards = async (forceUpdate: boolean = false) => {
         // After downloading the new sets, also fetch enchanted cards to ensure we have the latest enchanted versions
         console.log('[LorcanaService] Fetching enchanted cards to ensure completeness...');
         try {
-            const enchantedResult = await fetchAndStoreEnchantedCards();
+            await fetchAndStoreEnchantedCards();
             console.log('[LorcanaService] Enchanted cards fetch completed');
         } catch (enchantedError) {
             console.error('[LorcanaService] Error fetching enchanted cards:', enchantedError);

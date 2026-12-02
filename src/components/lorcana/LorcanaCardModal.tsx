@@ -366,7 +366,7 @@ interface LorcanaCardModalProps {
 }
 
 const LorcanaCardModal: React.FC<LorcanaCardModalProps> = React.memo(({
-    card, visible, onClose, onDelete,
+    card, visible, onClose,
     onAddToCollection, onRemoveFromCollection, addLabel,
     priceData, isPriceLoading, collectionId, onQuantityChange,
 }) => {
@@ -375,61 +375,56 @@ const LorcanaCardModal: React.FC<LorcanaCardModalProps> = React.memo(({
     const [inBuyList, setInBuyList] = useState(false);
     const [showFullscreen, setShowFullscreen] = useState(false);
 
+    // Primitive fields, so the hooks below re-run only when these values change.
+    const cardImage = card?.Image;
+    const cardName = card?.Name;
+    const cardUniqueId = card?.Unique_ID;
+    const cardSetId = card?.Set_ID;
+    const cardSetNum = card?.Set_Num;
+    const cardNum = card?.Card_Num;
+    const cardColor = card?.Color;
+    const hasCard = Boolean(card);
+
     const handleImageLoad = useCallback(() => {
-        if (!card) return;
-        handleImageLoadSuccess(card.Image, { name: card.Name, id: card.Unique_ID, context: 'modal' });
-    }, [card?.Image, card?.Name, card?.Unique_ID]);
+        if (!hasCard) return;
+        handleImageLoadSuccess(cardImage, { name: cardName, id: cardUniqueId, context: 'modal' });
+    }, [hasCard, cardImage, cardName, cardUniqueId]);
 
     const handleImageError = useCallback(() => {
-        if (!card) return;
-        handleImageLoadError(card.Image, card.Name);
-    }, [card?.Image, card?.Name]);
+        if (!hasCard) return;
+        handleImageLoadError(cardImage, cardName);
+    }, [hasCard, cardImage, cardName]);
 
     // Resolve missing ink color from API
     useEffect(() => {
-        if (!card) return;
+        if (!hasCard) return;
         let isActive = true;
-        const currentColor = typeof card.Color === 'string' ? card.Color.trim() : '';
+        const currentColor = typeof cardColor === 'string' ? cardColor.trim() : '';
         if (currentColor.length > 0) {
             setResolvedColor(currentColor);
             return () => { isActive = false; };
         }
         setResolvedColor(null);
         resolveMissingCardColor({
-            Unique_ID: card.Unique_ID, Set_ID: card.Set_ID,
-            Set_Num: card.Set_Num, Card_Num: card.Card_Num, Color: card.Color,
+            Unique_ID: cardUniqueId, Set_ID: cardSetId,
+            Set_Num: cardSetNum, Card_Num: cardNum, Color: cardColor,
         }).then(color => {
             if (!isActive || !color) return;
-            console.log('[LorcanaCardModal] Resolved missing card color from API:', { uniqueId: card.Unique_ID, name: card.Name, color });
             setResolvedColor(color);
         }).catch(error => {
             console.log('[LorcanaCardModal] Failed to resolve missing card color:', error);
         });
         return () => { isActive = false; };
-    }, [card?.Unique_ID, card?.Set_ID, card?.Set_Num, card?.Card_Num, card?.Color, card?.Name]);
-
-    useEffect(() => {
-        if (!visible || !card) return;
-        console.log('[LorcanaCardModal] Received card for render:', {
-            uniqueId: card.Unique_ID, name: card.Name, setId: card.Set_ID,
-            setName: card.Set_Name, setNum: card.Set_Num, cardNum: card.Card_Num,
-            color: card.Color, rarity: card.Rarity, type: card.Type,
-            image: card.Image, collected: card.collected,
-            quantityNormal: card.quantity_normal, quantityFoil: card.quantity_foil,
-            hasBodyText: Boolean(card.Body_Text), hasFlavorText: Boolean(card.Flavor_Text),
-        });
-    }, [visible, card?.Unique_ID, card?.Name, card?.Set_ID, card?.Set_Name, card?.Set_Num,
-        card?.Card_Num, card?.Color, card?.Rarity, card?.Type, card?.Image, card?.collected,
-        card?.quantity_normal, card?.quantity_foil, card?.Body_Text, card?.Flavor_Text]);
+    }, [hasCard, cardUniqueId, cardSetId, cardSetNum, cardNum, cardColor]);
 
     // Sync buy list state
     useEffect(() => {
-        if (!card) return;
-        const sync = () => setInBuyList(isInBuyList(card.Unique_ID));
+        if (!hasCard || !cardUniqueId) return;
+        const sync = () => setInBuyList(isInBuyList(cardUniqueId));
         sync();
         subscribeBuyList(sync);
         return () => unsubscribeBuyList(sync);
-    }, [card?.Unique_ID]);
+    }, [hasCard, cardUniqueId]);
 
     if (!card) return null;
 

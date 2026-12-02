@@ -44,7 +44,7 @@ type Props = {
   navigation: NativeStackNavigationProp<RootStackParamList, 'PriceLookup'>;
 };
 
-const PriceLookupScreen: React.FC<Props> = ({ navigation }) => {
+const PriceLookupScreen: React.FC<Props> = () => {
   const { theme } = useTheme();
 
   const {

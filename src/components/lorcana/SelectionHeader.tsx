@@ -1,9 +1,8 @@
 import React from 'react';
-import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import { View, Text, TouchableOpacity } from 'react-native';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import { useTheme } from '../../context/ThemeContext';
 import useThemedStyles from '../../hooks/useThemedStyles';
-import type { Theme } from '../../context/ThemeContext';
 
 const Icon = MaterialCommunityIcons as unknown as React.ComponentType<{
     name: string;
@@ -70,7 +69,7 @@ const SelectionHeader: React.FC<SelectionHeaderProps> = ({
     );
 };
 
-const useStyles = () => useThemedStyles((theme: Theme) => ({
+const useStyles = () => useThemedStyles(() => ({
     selectionHeader: {
         padding: 12,
         borderBottomWidth: 1,

@@ -68,7 +68,7 @@ export const useLorcanaPrices = ({ cards, onCardsUpdate }: UseLorcanaPricesProps
                             prices,
                             last_updated: new Date().toISOString()
                         };
-                    } catch (error) {
+                    } catch {
                         failedPriceLookups.add(card.Unique_ID);
                         return card;
                     }

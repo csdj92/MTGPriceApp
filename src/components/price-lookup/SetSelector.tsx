@@ -23,7 +23,6 @@ type SetSelectorProps = {
 const SetSelector: React.FC<SetSelectorProps> = ({ onSetSelected, selectedSet }) => {
   const [isModalVisible, setIsModalVisible] = useState(false);
   const [sets, setSets] = useState<SetOption[]>([]);
-  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     loadSets();
@@ -36,8 +35,6 @@ const SetSelector: React.FC<SetSelectorProps> = ({ onSetSelected, selectedSet })
       setSets([{ label: 'All Sets', value: '' }, ...setOptions]);
     } catch (error) {
       console.error('Error loading set names:', error);
-    } finally {
-      setLoading(false);
     }
   };
 

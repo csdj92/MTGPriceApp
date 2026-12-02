@@ -24,7 +24,6 @@ const UnifiedScannedList: React.FC<UnifiedScannedListProps> = ({
   lorcanaScannedCards,
   onRemoveCard,
   onSelectCard,
-  isPriceLoading,
   newToCollectionCards = new Set(),
   onToggleFoil,
 }) => {
@@ -34,7 +33,7 @@ const UnifiedScannedList: React.FC<UnifiedScannedListProps> = ({
     (b.scannedAt || 0) - (a.scannedAt || 0)
   );
 
-  const renderItem = ({ item, index }: { item: ScannedItem; index: number }) => {
+  const renderItem = ({ item }: { item: ScannedItem }) => {
     const isNew      = newToCollectionCards.has(item.id);
     const { normal: normalPrice, foil: foilPrice } = getEffectivePrices(item);
     const lineTotal  = normalPrice * item.normalCount + foilPrice * item.foilCount;

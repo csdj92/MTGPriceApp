@@ -7,9 +7,6 @@ import {
     TouchableOpacity,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useNavigation } from '@react-navigation/native';
-import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import type { RootStackParamList } from '../../navigation/AppNavigator';
 import type { LorcanaCard } from '../../types/lorcana';
 import CardSearch from '../../components/CardSearch';
 import LorcanaCardList from '../../components/LorcanaCardList';
@@ -20,13 +17,11 @@ import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityI
 import { useTheme } from '../../context/ThemeContext';
 const Icon = MaterialCommunityIcons as any;
 
-type SearchScreenNavigationProp = NativeStackNavigationProp<RootStackParamList>;
 
 const SearchScreen = () => {
     const [selectedCard, setSelectedCard] = useState<LorcanaCard | null>(null);
     const [isCollectionModalVisible, setIsCollectionModalVisible] = useState(false);
     const [isCardDetailsVisible, setIsCardDetailsVisible] = useState(false);
-    const navigation = useNavigation<SearchScreenNavigationProp>();
     const { theme } = useTheme();
 
     const handleCardSelect = (card: LorcanaCard) => {

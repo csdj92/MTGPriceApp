@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback } from 'react';
 import { Alert, Platform, ToastAndroid } from 'react-native';
 import { getDB, addCardToLorcanaCollection } from '../services/LorcanaService';
 import type { LorcanaCardWithPrice } from '../types/lorcana';

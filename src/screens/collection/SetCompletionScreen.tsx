@@ -22,8 +22,6 @@ import { collectionCacheService } from '../../services/CollectionCacheService';
 import { 
     getLorcanaSetCollections, 
     ensureLorcanaInitialized, 
-    getLorcanaCollectionCards,
-    deleteLorcanaCardFromCollection,
     deleteLorcanaCollection,
     safeRefreshLorcanaCards,
     updateLorcanaCollectionPrices
@@ -122,8 +120,6 @@ const SetCompletionScreen: React.FC<SetCompletionScreenProps> = ({ navigation })
     // State hooks
     const [mtgCollections, setMtgCollections] = useState<SetCollection[]>([]);
     const [lorcanaCollections, setLorcanaCollections] = useState<SetCollection[]>([]);
-    const [loadingMtg, setLoadingMtg] = useState(true);
-    const [loadingLorcana, setLoadingLorcana] = useState(true);
     const [refreshingCollectionId, setRefreshingCollectionId] = useState<string | null>(null);
     const [selectedCollectionIds, setSelectedCollectionIds] = useState<Set<string>>(new Set());
     const [isSelectionModeActive, setIsSelectionModeActive] = useState(false);
@@ -132,8 +128,6 @@ const SetCompletionScreen: React.FC<SetCompletionScreenProps> = ({ navigation })
 
     // Memoized callbacks
     const loadCollections = useCallback(async (forceRefresh = false) => {
-        setLoadingMtg(true);
-        setLoadingLorcana(true);
 
         const loadMtg = async () => {
             try {
@@ -143,7 +137,6 @@ const SetCompletionScreen: React.FC<SetCompletionScreenProps> = ({ navigation })
                 console.error('[SetCompletionScreen] Error loading MTG collections:', error);
                 setMtgCollections([]);
             } finally {
-                setLoadingMtg(false);
             }
         };
 
@@ -179,7 +172,6 @@ const SetCompletionScreen: React.FC<SetCompletionScreenProps> = ({ navigation })
                 console.error('[SetCompletionScreen] Error loading Lorcana collections:', error);
                 setLorcanaCollections([]);
             } finally {
-                setLoadingLorcana(false);
             }
         };
 
@@ -393,8 +385,6 @@ const SetCompletionScreen: React.FC<SetCompletionScreenProps> = ({ navigation })
 
     const handleRefreshData = useCallback(async () => {
         try {
-            setLoadingMtg(true);
-            setLoadingLorcana(true);
             const result = await safeRefreshLorcanaCards();
             await loadCollections(true);
             Alert.alert(

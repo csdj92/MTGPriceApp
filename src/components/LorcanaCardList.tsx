@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useReducer } from 'react';
+import React, { useState, useEffect, useReducer, useRef } from 'react';
 import {
     View,
     Text,
@@ -45,7 +45,6 @@ const LorcanaCardItem = React.memo(({ card, onPress, onAddToCollection, onDelete
     // Collapsed by default so long lists don't mount a full-size image per row
     const [isExpanded, setIsExpanded] = useState(false);
     const [imageError, setImageError] = useState(false);
-    const [imageLoaded, setImageLoaded] = useState(false);
     const [, forceUpdate] = useReducer(x => x + 1, 0);
 
     const cardId = card.Unique_ID || `${card.Name}-${card.Set_Num}-${card.Card_Num}`;
@@ -182,7 +181,6 @@ const LorcanaCardItem = React.memo(({ card, onPress, onAddToCollection, onDelete
                                     onLoad={() => {
                                         if (!isImageAlreadyLoaded && card.Image) logImageLoading(card.Image);
                                         handleImageLoadSuccess(card.Image, { name: cardName, id: cardUniqueId });
-                                        setImageLoaded(true);
                                         setImageError(false);
                                     }}
                                 />
@@ -239,10 +237,14 @@ const LorcanaCardList: React.FC<LorcanaCardListProps> = ({
     const [cardPrices, setCardPrices] = useState<Map<string, { usd: string | null; usd_foil: string | null; tcgplayer_id?: string | number | null }>>(new Map());
     const [loadingPrices, setLoadingPrices] = useState<Set<string>>(new Set());
 
-    const memoizedCards = useMemo(() => cards, [
-        cards.length,
-        cards.map(card => card.Unique_ID || `${card.Name}-${card.Set_Num}-${card.Card_Num}`).join(','),
-    ]);
+    // Keep the same array until the set of cards changes, so a parent re-render
+    // with an equal list does not re-run the price fetch below.
+    const cardsKey = cards.map(card => card.Unique_ID || `${card.Name}-${card.Set_Num}-${card.Card_Num}`).join(',');
+    const stableCards = useRef({ key: cardsKey, cards });
+    if (stableCards.current.key !== cardsKey) {
+        stableCards.current = { key: cardsKey, cards };
+    }
+    const memoizedCards = stableCards.current.cards;
 
     useEffect(() => {
         const fetchAllPrices = async () => {

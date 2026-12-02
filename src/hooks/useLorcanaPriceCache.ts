@@ -26,7 +26,7 @@ export function useLorcanaPriceCache() {
         const price = await priceService.getCardPrice(card, { forceRefresh, skipRecentCacheLookup });
         setPriceCache(prev => ({ ...prev, [cardId]: price }));
         return price;
-      } catch (e) {
+      } catch {
         setPriceCache(prev => ({ ...prev, [cardId]: null }));
         return null;
       } finally {

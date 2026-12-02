@@ -1,5 +1,4 @@
 import RNFS from 'react-native-fs';
-import { Image } from 'react-native';
 import { toLorcastLargeJpg } from '../utils/lorcastImage';
 
 export interface ImageCacheConfig {

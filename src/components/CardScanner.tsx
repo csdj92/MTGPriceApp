@@ -249,7 +249,7 @@ const CardScanner: React.FC<CardScannerProps> = ({
       }
     });
 
-    const sizeSubscription = CameraService.addPreviewSizeListener((event: any) => {
+    const sizeSubscription = CameraService.addPreviewSizeListener(() => {
       // Kept for native->JS synchronization; guide alignment uses frame telemetry + layout.
     });
 
@@ -299,6 +299,12 @@ const CardScanner: React.FC<CardScannerProps> = ({
     });
   }, [isLorcanaScan]);
 
+  const showErrorToast = useCallback((message: string) => {
+    if (Platform.OS === 'android') {
+      ToastAndroid.show(message, ToastAndroid.SHORT);
+    }
+  }, []);
+
   // Add useEffect to handle pause state changes
   useEffect(() => {
     const handlePauseStateChange = async () => {
@@ -324,7 +330,7 @@ const CardScanner: React.FC<CardScannerProps> = ({
   };
 
     handlePauseStateChange();
-  }, [effectivePaused, isActive]);
+  }, [effectivePaused, isActive, showErrorToast]);
 
   // Handle card press - either use the passed handler or show our own modal
   const handleCardPress = useCallback((card: LorcanaCard) => {
@@ -854,7 +860,6 @@ const CardScanner: React.FC<CardScannerProps> = ({
     onIncrementCard,
     onToggleFoil,
     onRemoveCard,
-    scannedCards,
   ]);
 
   const checkPermission = async (isCancelled?: () => boolean) => {
@@ -918,12 +923,6 @@ const CardScanner: React.FC<CardScannerProps> = ({
   };
 
   // Helper function for showing error toast on Android
-  const showErrorToast = useCallback((message: string) => {
-    if (Platform.OS === 'android') {
-      ToastAndroid.show(message, ToastAndroid.SHORT);
-    }
-  }, []);
-
   const handleTextDetected = (result: any) => {
     // Adapt the result to match OcrResult type
     const ocrResult: OcrResult = {

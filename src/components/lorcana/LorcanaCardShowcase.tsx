@@ -16,7 +16,6 @@ import type { LorcanaCardWithPrice } from '../../types/lorcana';
 import { getImageSource } from '../../utils/imageUtils';
 import { formatLorcanaRarity, getLorcanaRarityColor } from '../../utils/formatters';
 import { Icon } from '../../utils/icons';
-import { useTheme } from '../../context/ThemeContext';
 import FoilShimmer, { shouldShimmer } from './FoilShimmer';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
@@ -55,12 +54,10 @@ const LorcanaCardShowcase: React.FC<LorcanaCardShowcaseProps> = ({
     cards,
     initialIndex = 0,
     priceCache,
-    priceLoading,
     onCardPress,
     onClose,
     newToCollectionCards = new Set(),
 }) => {
-    const { theme } = useTheme();
     const insets = useSafeAreaInsets();
 
     const safeInitial = Math.min(Math.max(0, initialIndex), cards.length - 1);
@@ -141,7 +138,7 @@ const LorcanaCardShowcase: React.FC<LorcanaCardShowcaseProps> = ({
                     viewPosition: 0.5,
                     animated: true,
                 });
-            } catch (_) {}
+            } catch {}
 
             // Card enters with spring
             Animated.parallel([

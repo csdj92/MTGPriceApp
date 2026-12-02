@@ -24,7 +24,6 @@ import { useVisibleCardPrices } from '../../hooks/useVisibleCardPrices';
 import SortHeader from '../shared/SortHeader';
 import { useTheme } from '../../context/ThemeContext';
 import useThemedStyles from '../../hooks/useThemedStyles';
-import type { Theme } from '../../context/ThemeContext';
 
 const Icon = MaterialCommunityIcons as any;
 
@@ -48,7 +47,6 @@ interface LorcanaGridViewProps {
 const LorcanaGridView: React.FC<LorcanaGridViewProps> = ({
     cards,
     isLoading,
-    onCardPress,
     onDeleteCard,
     onCardsUpdate,
     onExportCollection,
@@ -73,7 +71,7 @@ const LorcanaGridView: React.FC<LorcanaGridViewProps> = ({
 
     // Existing hooks
     const { addToCollection, refreshCollectionStatus } = useLorcanaCollection({ onCardsUpdate });
-    const { updatePrices, updatingPrices } = useLorcanaPrices({ cards, onCardsUpdate });
+    useLorcanaPrices({ cards, onCardsUpdate });
     const { getPrice, priceCache, setPriceCache, isLoading: priceLoading } = useLorcanaPriceCache();
     const {
         filters, sortBy, sortDirection,
@@ -414,7 +412,7 @@ const navStyles = RNStyleSheet.create({
     },
 });
 
-const useStyles = () => useThemedStyles((theme: Theme) => ({
+const useStyles = () => useThemedStyles(() => ({
     container: {
         flex: 1,
     },

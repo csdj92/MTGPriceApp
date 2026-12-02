@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { View, StyleSheet, Text, TouchableOpacity, ActivityIndicator, Alert, Platform } from 'react-native';
+import { View, StyleSheet, Alert, Platform } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../../navigation/AppNavigator';
 import { databaseService } from '../../services/DatabaseService';
@@ -7,7 +7,6 @@ import { getLorcanaSetCollections, getLorcanaSetMissingCards, removeLorcanaCardF
 import { exportService, collectionEventEmitter } from '../../services/ExportService';
 import LorcanaGridView from '../../components/lorcana/LorcanaGridView';
 import type { LorcanaCardWithPrice, PartialLorcanaCardWithPrice } from '../../types/lorcana';
-import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import { Collection } from '../../types/collection';
 import DatabaseInitializer from '../../services/DatabaseInitializer';
 import {
@@ -16,9 +15,7 @@ import {
 } from '../../utils/lorcanaSetMapping';
 
 // Define a screen-specific type that includes isExpanded
-type DisplayLorcanaCard = LorcanaCardWithPrice & { isExpanded?: boolean };
 
-const Icon = MaterialCommunityIcons;
 
 type Props = NativeStackScreenProps<RootStackParamList, 'CollectionDetails'>;
 
@@ -211,7 +208,7 @@ const CollectionDetailsScreen: React.FC<Props> = ({ route, navigation }) => {
         } catch (error) {
             console.error('[CollectionDetailsScreen] Exception when removing Lorcana card from collection:', error);
         }
-    }, [collectionId, collection, databaseService]);
+    }, [collectionId, collection]);
 
     const handleExportCollection = async () => {
         try {

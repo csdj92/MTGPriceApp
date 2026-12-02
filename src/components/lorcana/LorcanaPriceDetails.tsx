@@ -6,8 +6,6 @@ import {
     getLorcanaPriceHistoryStats, 
     LorcanaPriceHistoryEntry, 
     LorcanaPriceHistoryStats, 
-    getLorcanaCardApiTimestamp,
-    setLorcanaCardApiTimestamp
 } from '../../services/LorcanaService';
 import { useTheme } from '../../context/ThemeContext';
 import useThemedStyles from '../../hooks/useThemedStyles';
@@ -186,9 +184,7 @@ const PriceHistoryTable: React.FC<PriceHistoryTableProps> = React.memo(({
     );
 });
 
-const CACHE_DURATION_MS = 24 * 60 * 60 * 1000; // 24 hours in milliseconds
-
-export const LorcanaPriceDetails: React.FC<LorcanaPriceDetailsProps> = React.memo(({ cardId, cardName, currentPrice, currentFoilPrice }) => {
+export const LorcanaPriceDetails: React.FC<LorcanaPriceDetailsProps> = React.memo(({ cardId, currentPrice, currentFoilPrice }) => {
     const { theme, isDark } = useTheme();
     const styles = useStyles();
     const [loading, setLoading] = useState(true);
@@ -215,17 +211,9 @@ export const LorcanaPriceDetails: React.FC<LorcanaPriceDetailsProps> = React.mem
             setLoading(true);
             setError(null);
 
+            // Always read this card's history (a local DB query). Skipping the read
+            // when state already held data showed the previous card's history.
             try {
-                const lastFetchedTimestamp = await getLorcanaCardApiTimestamp(cardId);
-                const now = Date.now();
-
-                if (lastFetchedTimestamp && (now - lastFetchedTimestamp < CACHE_DURATION_MS)) {
-                    if (priceHistory.length > 0 || priceStats) {
-                        setLoading(false);
-                        return;
-                    }
-                }
-
                 const [history, stats] = await Promise.all([
                     getLorcanaPriceHistory(cardId),
                     getLorcanaPriceHistoryStats(cardId)
@@ -233,8 +221,6 @@ export const LorcanaPriceDetails: React.FC<LorcanaPriceDetailsProps> = React.mem
 
                 setPriceHistory(history);
                 setPriceStats(stats);
-                await setLorcanaCardApiTimestamp(cardId, Date.now());
-
             } catch (err) {
                 console.error('Error loading Lorcana price data:', err);
                 setError('Failed to load price data. Please try again later.');

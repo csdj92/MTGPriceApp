@@ -13,9 +13,6 @@ const successfulImageLoads: Record<string, { lastSuccess: number, loadCount: num
 // Using a Map where key is a hash of the URLs and value is a timestamp
 const preloadedImageSets: Map<string, number> = new Map();
 
-// Track already logged image URLs to prevent duplicate logging
-const loggedImageUrls: Set<string> = new Set();
-
 // Cache of processed image URLs to their final source objects
 const processedImageCache: Map<string, any> = new Map();
 
@@ -144,7 +141,7 @@ export const getImageSource = (imageUrl: string | null | undefined) => {
  * @param imageUrl URL of the image that loaded successfully
  * @param metadata Additional metadata about the image
  */
-export const handleImageLoadSuccess = (imageUrl: string | null | undefined, metadata?: any) => {
+export const handleImageLoadSuccess = (imageUrl: string | null | undefined, _metadata?: any) => {
   if (!imageUrl) return;
   
   const now = Date.now();
@@ -160,11 +157,6 @@ export const handleImageLoadSuccess = (imageUrl: string | null | undefined, meta
   // Update success record
   successfulImageLoads[imageUrl].lastSuccess = now;
   successfulImageLoads[imageUrl].loadCount += 1;
-  
-  // Log success
-  const truncatedUrl = imageUrl.length > 50 ? 
-    `${imageUrl.substring(0, 25)}...${imageUrl.substring(imageUrl.length - 25)}` : 
-    imageUrl;
   
   
   // Clear any failed attempts since we succeeded

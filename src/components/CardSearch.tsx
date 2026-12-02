@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
     View,
     TextInput,
@@ -58,10 +58,17 @@ const CardSearch: React.FC<CardSearchProps> = ({
         }
     };
 
-    const debouncedSearch = useCallback(
-        debounce(performSearch, debounceMs),
+    // Keep one debounced function per delay, but always run the latest
+    // performSearch so it sees current props (onSearchComplete, minSearchLength).
+    const performSearchRef = useRef(performSearch);
+    useEffect(() => {
+        performSearchRef.current = performSearch;
+    });
+    const debouncedSearch = useMemo(
+        () => debounce((query: string) => performSearchRef.current(query), debounceMs),
         [debounceMs]
     );
+    useEffect(() => () => debouncedSearch.cancel(), [debouncedSearch]);
 
     const handleQueryChange = (text: string) => {
         setSearchQuery(text);

@@ -212,7 +212,7 @@ const LorcanaBinderView: React.FC<LorcanaBinderViewProps> = ({
                 </View>
             );
         },
-        [screenWidth, pocketSize, onCardPress, onCardLongPress, onQuickAdd, isSelectionMode, selectedCardIds]
+        [screenWidth, pocketSize, onCardPress, onCardLongPress, onQuickAdd, isSelectionMode, selectedCardIds, FOOTER_RESERVE]
     );
 
     if (sortedCards.length === 0) return null;

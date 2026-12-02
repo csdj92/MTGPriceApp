@@ -75,7 +75,7 @@ export function useVisibleCardPrices({
         };
 
         loadPricesFromService();
-    }, [visibleCards, getPrice]);
+    }, [visibleCards, getPrice, priceCache, setPriceCache]);
 
     return { visibleCards };
 }
