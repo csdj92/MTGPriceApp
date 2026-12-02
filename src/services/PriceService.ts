@@ -2,6 +2,7 @@ import { getLorcanaDatabase } from './DatabaseAccess';
 import { LorcastCard, lorcastAPI } from './LorcastAPIService';
 import { getPreferredLorcastImageUrl } from '../utils/lorcastImage';
 import { toStoredLorcanaPrices } from '../utils/effectivePrice';
+import { buildLorcanaUniqueId } from '../utils/lorcanaSetMapping';
 
 export type PriceLookupCard = {
     Name: string;
@@ -447,43 +448,86 @@ class PriceService {
         const cutoff = cutoffDate.toISOString();
 
         const [cardsToUpdate] = await db.executeSql(
-            `SELECT lc.*
+            `SELECT lc.Unique_ID
              FROM lorcana_cards lc
              LEFT JOIN lorcana_card_prices lcp ON lc.Unique_ID = lcp.card_id
-             WHERE lcp.card_id IS NULL OR lcp.last_updated < ?
-             ORDER BY lc.Name`,
+             WHERE lcp.card_id IS NULL OR lcp.last_updated < ?`,
             [cutoff]
         );
+        const stale = new Set<string>();
+        for (let i = 0; i < cardsToUpdate.rows.length; i++) {
+            stale.add(cardsToUpdate.rows.item(i).Unique_ID);
+        }
+        if (stale.size === 0) {
+            return { updated: 0, skipped: 0 };
+        }
 
+        // One listing per set (~2 requests) instead of one request per card: a full
+        // refresh is ~55 requests rather than ~3,500 spread over ~9 minutes.
         let updated = 0;
-        let skipped = 0;
+        let sets: Array<{ code: string }> = [];
+        try {
+            sets = await lorcastAPI.fetchAllSets();
+        } catch (error) {
+            console.warn('[PriceService] Could not list sets for price refresh (offline?)', error);
+        }
 
-        const batchSize = 10;
-        for (let i = 0; i < cardsToUpdate.rows.length; i += batchSize) {
-            const batch: PriceLookupCard[] = [];
-            for (let j = 0; j < batchSize && i + j < cardsToUpdate.rows.length; j++) {
-                batch.push(cardsToUpdate.rows.item(i + j));
+        for (const set of sets) {
+            let listing: LorcastCard[];
+            try {
+                listing = await lorcastAPI.fetchAllCardsForSet(set.code);
+            } catch (error) {
+                console.warn(`[PriceService] Price refresh skipped set ${set.code}`, error);
+                continue;
             }
 
-            await Promise.all(
-                batch.map(async (card) => {
-                    try {
-                        await this.getCardPrice(card, { forceRefresh: true, maxAgeHours: 0 });
-                        updated++;
-                    } catch (error) {
-                        console.error(`[PriceService] Failed to update price for ${card.Name}`, error);
-                        skipped++;
+            const changes: Array<{ cardId: string; price: LorcanaPrice; imageUrl: string | null }> = [];
+            for (const lorcastCard of listing) {
+                const cardId = buildLorcanaUniqueId(lorcastCard?.set?.code ?? set.code, lorcastCard?.collector_number);
+                if (!cardId || !stale.has(cardId)) {
+                    continue;
+                }
+                stale.delete(cardId);
+                changes.push({
+                    cardId,
+                    price: {
+                        ...toStoredLorcanaPrices(lorcastCard.rarity, lorcastCard.prices?.usd, lorcastCard.prices?.usd_foil),
+                        tcgplayer_id: lorcastCard.tcgplayer_id !== null && lorcastCard.tcgplayer_id !== undefined
+                            ? String(lorcastCard.tcgplayer_id)
+                            : null,
+                    },
+                    imageUrl: getPreferredLorcastImageUrl(lorcastCard),
+                });
+            }
+            if (changes.length === 0) {
+                continue;
+            }
+
+            // One transaction per set, serialized with interactive scan lookups.
+            await this.runExclusive(async () => {
+                await db.executeSql('BEGIN TRANSACTION');
+                try {
+                    for (const { cardId, price, imageUrl } of changes) {
+                        const firstScan = await this.isFirstScan(cardId);
+                        await this.persistCurrentPrice(cardId, price, imageUrl);
+                        await this.savePriceHistory(cardId, price, firstScan);
                     }
-                })
-            );
-
-            if (i + batchSize < cardsToUpdate.rows.length) {
-                await new Promise((resolve) => setTimeout(resolve, 2000));
-            }
+                    await db.executeSql('COMMIT');
+                } catch (error) {
+                    try {
+                        await db.executeSql('ROLLBACK');
+                    } catch {
+                        // ignore rollback failure; the original error matters more
+                    }
+                    throw error;
+                }
+            });
+            updated += changes.length;
         }
 
         await this.cleanupPriceHistory(15);
-        return { updated, skipped };
+        // Stale cards no listing returned (set failed to download, or card not on Lorcast).
+        return { updated, skipped: stale.size };
     }
 }
 
