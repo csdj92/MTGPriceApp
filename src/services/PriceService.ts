@@ -61,29 +61,49 @@ const splitCardName = (name: string): { baseName: string; version: string } => {
 
 const escapeQueryText = (value: string): string => value.replace(/"/g, '\\"');
 
+/**
+ * Maps a lorcana_card_prices row to a LorcanaPrice. Foil-only printings
+ * (Enchanted, Iconic, most Epics) have no non-foil market price, so usd falls
+ * back to usd_foil — the same rule toPricePayload applies to fresh Lorcast data.
+ */
+const toStoredPrice = (row: { usd?: unknown; usd_foil?: unknown; tcgplayer_id?: unknown }): LorcanaPrice => {
+    const usd = normalizePriceValue(row.usd);
+    const usdFoil = normalizePriceValue(row.usd_foil);
+    return {
+        usd: usd ?? usdFoil,
+        usd_foil: usdFoil,
+        tcgplayer_id: row.tcgplayer_id !== null && row.tcgplayer_id !== undefined
+            ? String(row.tcgplayer_id)
+            : null,
+    };
+};
+
 class PriceService {
-    private async getCachedPriceByCardId(cardId: string, maxAgeHours: number = DEFAULT_CACHE_HOURS): Promise<LorcanaPrice | null> {
+    /**
+     * Reads the stored price for a card. `maxAgeHours: null` returns the last
+     * known price regardless of age (used when Lorcast can't be reached).
+     */
+    private async getCachedPriceByCardId(cardId: string, maxAgeHours: number | null = DEFAULT_CACHE_HOURS): Promise<LorcanaPrice | null> {
         const db = await getLorcanaDatabase();
-        const cutoff = toIsoCutoff(maxAgeHours);
-        const [result] = await db.executeSql(
-            `SELECT usd, usd_foil, tcgplayer_id, last_updated
-             FROM lorcana_card_prices
-             WHERE card_id = ? AND last_updated IS NOT NULL AND last_updated >= ?`,
-            [cardId, cutoff]
-        );
+        const [result] = maxAgeHours === null
+            ? await db.executeSql(
+                `SELECT usd, usd_foil, tcgplayer_id, last_updated
+                 FROM lorcana_card_prices
+                 WHERE card_id = ?`,
+                [cardId]
+            )
+            : await db.executeSql(
+                `SELECT usd, usd_foil, tcgplayer_id, last_updated
+                 FROM lorcana_card_prices
+                 WHERE card_id = ? AND last_updated IS NOT NULL AND last_updated >= ?`,
+                [cardId, toIsoCutoff(maxAgeHours)]
+            );
 
         if (result.rows.length === 0) {
             return null;
         }
 
-        const row = result.rows.item(0);
-        return {
-            usd: normalizePriceValue(row.usd),
-            usd_foil: normalizePriceValue(row.usd_foil),
-            tcgplayer_id: row.tcgplayer_id !== null && row.tcgplayer_id !== undefined
-                ? String(row.tcgplayer_id)
-                : null,
-        };
+        return toStoredPrice(result.rows.item(0));
     }
 
     async getRecentPricesForCards(
@@ -118,13 +138,7 @@ class PriceService {
         const byUniqueId: Record<string, LorcanaPrice> = {};
         for (let i = 0; i < result.rows.length; i++) {
             const row = result.rows.item(i);
-            byUniqueId[row.card_id] = {
-                usd: normalizePriceValue(row.usd),
-                usd_foil: normalizePriceValue(row.usd_foil),
-                tcgplayer_id: row.tcgplayer_id !== null && row.tcgplayer_id !== undefined
-                    ? String(row.tcgplayer_id)
-                    : null,
-            };
+            byUniqueId[row.card_id] = toStoredPrice(row);
         }
 
         const response: Record<string, LorcanaPrice> = {};
@@ -375,7 +389,9 @@ class PriceService {
 
         const lorcastCard = await this.findCardFromLorcast(card);
         if (!lorcastCard) {
-            return { usd: null, usd_foil: null, tcgplayer_id: null };
+            // Offline, rate-limited, or Lorcast has no match: a stale price beats no price.
+            const lastKnown = card.Unique_ID ? await this.getCachedPriceByCardId(card.Unique_ID, null) : null;
+            return lastKnown ?? { usd: null, usd_foil: null, tcgplayer_id: null };
         }
 
         const price = this.toPricePayload(card, lorcastCard);

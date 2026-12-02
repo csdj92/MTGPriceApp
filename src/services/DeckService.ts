@@ -1,5 +1,6 @@
 import { getLorcanaDatabase } from './DatabaseAccess';
 import type { LorcanaDeck, LorcanaDeckCardWithCard } from '../types/lorcana';
+import { getEffectivePrices, SQL_EFFECTIVE_NORMAL_PRICE } from '../utils/effectivePrice';
 
 const getDB = () => getLorcanaDatabase();
 
@@ -190,8 +191,7 @@ export const getDeckStats = (cards: LorcanaDeckCardWithCard[]): DeckStats => {
 
     for (const entry of cards) {
         totalCards += entry.quantity;
-        const price = parseFloat(entry.card.price_usd ?? '0') || 0;
-        totalValue += price * entry.quantity;
+        totalValue += getEffectivePrices(entry.card).normal * entry.quantity;
 
         // Parse ink colors (can be multi-color like "Amber/Amethyst")
         const colors = (entry.card.Color ?? '')
@@ -240,7 +240,7 @@ const syncDeckMeta = async (
     const [result] = await db.executeSql(
         `SELECT
             COALESCE(SUM(dc.quantity), 0) as card_count,
-            COALESCE(SUM(dc.quantity * CAST(COALESCE(lc.price_usd, '0') AS REAL)), 0) as total_value
+            COALESCE(SUM(dc.quantity * ${SQL_EFFECTIVE_NORMAL_PRICE}), 0) as total_value
          FROM lorcana_deck_cards dc
          LEFT JOIN lorcana_cards lc ON lc.Unique_ID = dc.card_id
          WHERE dc.deck_id = ?`,

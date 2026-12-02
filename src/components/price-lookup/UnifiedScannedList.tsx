@@ -5,6 +5,7 @@ import { ScannedCard, LorcanaScannedCard, ScannedItem } from '../../types/card';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import { useTheme } from '../../context/ThemeContext';
 import { inkColor, getLorcanaRarityColor, formatLorcanaRarity } from '../../utils/formatters';
+import { getEffectivePrices } from '../../utils/effectivePrice';
 
 const Icon = MaterialCommunityIcons as any;
 
@@ -35,8 +36,7 @@ const UnifiedScannedList: React.FC<UnifiedScannedListProps> = ({
 
   const renderItem = ({ item, index }: { item: ScannedItem; index: number }) => {
     const isNew      = newToCollectionCards.has(item.id);
-    const normalPrice = Number(item.prices?.usd ?? 0) || 0;
-    const foilPrice  = Number(item.prices?.usd_foil ?? item.prices?.usdFoil ?? item.prices?.usd ?? 0) || 0;
+    const { normal: normalPrice, foil: foilPrice } = getEffectivePrices(item);
     const lineTotal  = normalPrice * item.normalCount + foilPrice * item.foilCount;
     const totalCopies = item.normalCount + item.foilCount;
     const cardColor   = (item as LorcanaScannedCard).card?.Color;

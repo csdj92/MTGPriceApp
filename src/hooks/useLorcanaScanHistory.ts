@@ -6,6 +6,7 @@ import {
 } from '../types/card';
 import { LorcanaCard as LorcanaDbCard } from '../types/lorcana';
 import { mapDbToVm } from '../mappers/lorcanaMapper';
+import { getCopiesValue } from '../utils/effectivePrice';
 
 interface UseLorcanaScanHistoryReturn {
   scannedCards: ScannedCard[];
@@ -41,11 +42,7 @@ export const useLorcanaScanHistory = (): UseLorcanaScanHistoryReturn => {
       : 0;
 
     const lorcanaTotal = Array.isArray(lorcanaCards)
-      ? lorcanaCards.reduce((sum, c) => {
-          const normalPrice = Number(c.prices?.usd ?? 0) || 0;
-          const foilPrice = Number(c.prices?.usd_foil ?? c.prices?.usdFoil ?? c.prices?.usd ?? 0) || 0;
-          return sum + (normalPrice * c.normalCount) + (foilPrice * c.foilCount);
-        }, 0)
+      ? lorcanaCards.reduce((sum, c) => sum + getCopiesValue(c, c.normalCount, c.foilCount), 0)
       : 0;
 
     return mtgTotal + lorcanaTotal;
