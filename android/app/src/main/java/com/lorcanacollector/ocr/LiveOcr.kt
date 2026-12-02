@@ -74,8 +74,20 @@ class LiveOcr(reactContext: ReactApplicationContext) : ReactContextBaseJavaModul
             "(?i)(Hero|Villain|Action|Character|Item|Song|Dreamborn|Floodborn|Storyborn|" +
                 "Shift|Exert|Evasive|Illustrated|Collector|Number|Disney Lorcana|\\u2122|\\u00A9)"
         )
-        private val LORCANA_NAME_REGEX = Regex("^[A-Z][A-Z\\s',\\-]+\$")
-        private val LORCANA_VERSION_REGEX = Regex("^[A-Za-z][A-Za-z\\s\\-',()]+\$")
+        // Card names are printed in caps; allow the punctuation, digits and accents real
+        // names use (AMBUSH!, BELLE & BEAST, B.E.N., 99 PUPPIES, HÉCTOR RIVERA, 4*TOWN).
+        // __tests__/identify.test.ts mirrors these rules and measures their effect.
+        private val LORCANA_NAME_REGEX = Regex("^(?=.*[A-ZÀ-Þ])[A-Z0-9À-Þ][A-Z0-9À-Þ\\s',\\-!&.’?*]+\$")
+        private val LORCANA_VERSION_REGEX = Regex("^(?=.*[A-Za-zÀ-ÿ])[A-Za-z0-9À-ÿ\"“][A-Za-z0-9À-ÿ\\s\\-',()!&.’\"“”?*]+\$")
+        // A name or subtitle is rejected only if the whole line is type keywords (ACTION • SONG)
+        // or it carries footer marks. KEYWORD_FILTER's substring match also blocked real names
+        // such as THE MOB SONG, ZERO TO HERO, BLACK HERON and CHEMICAL REACTION; it is still
+        // used for the card-tracking outline, which this change leaves alone.
+        private val KEYWORD_LINE_REGEX = Regex(
+            "(?i)^(?:\\s*(?:Hero|Villain|Action|Character|Item|Song|Dreamborn|Floodborn|Storyborn|" +
+                "Shift|Exert|Evasive|Illustrated|Collector|Number|Disney Lorcana|[•·|-]))+\\s*\$"
+        )
+        private val FOOTER_MARKS_REGEX = Regex("(?i)\\u2122|\\u00A9|Illustrated|Disney Lorcana|Collector Number")
         private val LORCANA_STATS_REGEX = Regex("^(\\d+)\\s*[⬥⭒]\\s*[|]\\s*(\\d+)\\s*[⬥⭒]\$")
         private val LORCANA_INK_COST_REGEX = Regex("^(\\d+)\\s*[⬥⭒]\$")
         private val LORCANA_COLLECTOR_REGEX =
@@ -510,6 +522,9 @@ class LiveOcr(reactContext: ReactApplicationContext) : ReactContextBaseJavaModul
 
         return score
     }
+
+    private fun isTypeOrFooterLine(line: String): Boolean =
+        KEYWORD_LINE_REGEX.matches(line) || FOOTER_MARKS_REGEX.containsMatchIn(line)
 
     private fun normalizeCollectorLine(line: String): String {
         return line
@@ -967,7 +982,7 @@ class LiveOcr(reactContext: ReactApplicationContext) : ReactContextBaseJavaModul
 
         for (i in allLines.indices) {
             val line = allLines[i]
-            if (!LORCANA_NAME_REGEX.matches(line) || KEYWORD_FILTER.containsMatchIn(line)) continue
+            if (!LORCANA_NAME_REGEX.matches(line) || isTypeOrFooterLine(line)) continue
 
             val info = lineInfoMap[line]
             val cleanName = if (info != null) {
@@ -986,7 +1001,7 @@ class LiveOcr(reactContext: ReactApplicationContext) : ReactContextBaseJavaModul
                 val shouldUseRebuilt =
                     rebuilt.isNotEmpty() &&
                         LORCANA_NAME_REGEX.matches(rebuilt) &&
-                        !KEYWORD_FILTER.containsMatchIn(rebuilt) &&
+                        !isTypeOrFooterLine(rebuilt) &&
                         (rebuiltLength >= originalLength - 1 || preservedRatio >= 0.8f)
 
                 if (shouldUseRebuilt) rebuilt else line
@@ -1008,7 +1023,7 @@ class LiveOcr(reactContext: ReactApplicationContext) : ReactContextBaseJavaModul
 
             if (nameIndex + 1 < allLines.size) {
                 val nextLine = allLines[nameIndex + 1]
-                if (LORCANA_VERSION_REGEX.matches(nextLine) && !KEYWORD_FILTER.containsMatchIn(nextLine)) {
+                if (LORCANA_VERSION_REGEX.matches(nextLine) && !isTypeOrFooterLine(nextLine)) {
                     cardData.subtype = nextLine
                     cardData.confidence += 3
                 }
