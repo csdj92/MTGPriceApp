@@ -138,6 +138,9 @@ dependencies {
     // Provide the actual ListenableFuture classes required by CameraX APIs.
     implementation "com.google.guava:guava:32.1.3-android"
 
+    // Daily background price refresh (background/PriceRefreshWorker.kt)
+    implementation "androidx.work:work-runtime-ktx:2.10.5"
+
     // React Native Vector Icons
     implementation(project(':react-native-vector-icons'))
 

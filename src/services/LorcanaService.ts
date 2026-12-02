@@ -17,6 +17,7 @@ import {
 import { getPreferredLorcastImageUrl } from '../utils/lorcastImage'
 import { buildLorcanaColorString } from '../utils/formatters'
 import { removeLegacyBundledRows } from './migrations/legacyBundledRows'
+import { isDailyPriceRefreshDue, runDailyPriceRefreshIfDue } from './dailyPriceRefresh'
 
 // Enable promise support for SQLite
 enablePromise(true)
@@ -668,61 +669,23 @@ const scheduleBackgroundTasks = async (): Promise<void> => {
         console.error('[LorcanaService] Error in post-initialization collection check:', err);
     }
 
-    console.log('[LorcanaService] Starting daily price update check...');
-
-    // Check if we need to update prices (run once per day)
+    // Once a day, a few seconds after startup so it doesn't slow the first screen.
+    // The Android background job runs the same check (see dailyPriceRefresh.ts).
     try {
-        console.log('[LorcanaService] Getting last price update timestamp...');
-
-        // Get the last update timestamp
-        const db = await getDB();
-        const [lastUpdateResult] = await db.executeSql(
-            `SELECT value FROM lorcana_app_settings WHERE key = 'last_price_update'`
-        );
-
-        console.log(`[LorcanaService] Found ${lastUpdateResult.rows.length} price update records`);
-
-        let shouldUpdate = true;
-        if (lastUpdateResult.rows.length > 0) {
-            const lastUpdate = new Date(lastUpdateResult.rows.item(0).value);
-            const now = new Date();
-            const oneDayAgo = new Date(now);
-            oneDayAgo.setDate(oneDayAgo.getDate() - 1);
-
-            // Only update if it's been more than a day since the last update
-            shouldUpdate = lastUpdate < oneDayAgo;
-            console.log(`[LorcanaService] Last update: ${lastUpdate.toISOString()}, shouldUpdate: ${shouldUpdate}`);
-        }
-
-        if (shouldUpdate) {
-            console.log('[LorcanaService] Running daily price update...');
-
-            // Update in the background to not block initialization
-            setTimeout(async () => {
-                try {
-                    console.log('[LorcanaService] Starting background price update...');
-                    const result = await updateAllLorcanaPrices();
-
-                    // Update the last update timestamp
-                    const timestamp = new Date().toISOString();
-                    await db.executeSql(
-                        `INSERT OR REPLACE INTO lorcana_app_settings (key, value) VALUES (?, ?)`,
-                        ['last_price_update', timestamp]
-                    );
-
-                    console.log(`[LorcanaService] Daily price update completed. Updated: ${result.updated}, Skipped: ${result.skipped}`);
-                } catch (error) {
-                    console.error('[LorcanaService] Error during background price update:', error);
-                }
-            }, 5000); // Wait 5 seconds after initialization before starting updates
-        } else {
-            console.log('[LorcanaService] Daily price update already performed recently. Skipping.');
+        if (await isDailyPriceRefreshDue()) {
+            setTimeout(() => {
+                runDailyPriceRefreshIfDue()
+                    .then(result => {
+                        if (result.ran) {
+                            console.log(`[LorcanaService] Daily price update completed. Updated: ${result.updated}, Skipped: ${result.skipped}`);
+                        }
+                    })
+                    .catch(error => console.error('[LorcanaService] Error during background price update:', error));
+            }, 5000);
         }
     } catch (error) {
         console.error('[LorcanaService] Error checking for price updates:', error);
     }
-
-    console.log('[LorcanaService] Price update check completed');
 };
 
 export const initializeLorcanaDatabase = async (
