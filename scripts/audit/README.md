@@ -51,7 +51,10 @@ Fill `labels.csv` in scan order. Use real cards. The point is to cover the cases
 
 | Date | Commit | Integrity problem rows | Price median drift | Foil-only prices NULL | Scan top-1 | Identify median ms | Cold start median ms |
 |---|---|---|---|---|---|---|---|
-| 2026-12-02 | 8d5bbad | 331 | 16.7% (12/30 stored NULL) | 329 | _phone needed_ | _phone needed_ | _phone needed_ |
+| 2026-12-02 | 8d5bbad (shipped) | 331 | 14.6% exact-printing (12/30 stored NULL) | 329 | _phone needed_ | _phone needed_ | _phone needed_ |
+| 2026-12-02 | eb30432 | 0 | 0.0% (0/30 NULL) | 0 | _phone needed_ | _phone needed_ | _phone needed_ |
+
+Matching-stage accuracy (no phone needed) is tracked by `__tests__/identify.test.ts`; see commit eb30432 for before/after.
 
 ## Pending phone validation: native name filter (`LiveOcr.kt`)
 
