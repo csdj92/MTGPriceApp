@@ -1,6 +1,6 @@
 /**
  * Gate: the database bundled into the APK must be a clean catalog.
- * If this fails, rebuild it with `npm run build:db` instead of copying a device DB.
+ * If this fails, rebuild it with `yarn build:db` instead of copying a device DB.
  */
 import {afterAll, describe, expect, it} from '@jest/globals';
 import {openTestDb} from '../testing/sqliteTestDb';

@@ -1,8 +1,8 @@
 /**
  * Builds prebuilt/lorcana.db, the card catalog bundled into the APK.
  *
- *   npm run build:db                      # refresh from the current prebuilt/lorcana.db
- *   LORCANA_DB_SOURCE=path npm run build:db
+ *   yarn build:db                      # refresh from the current prebuilt/lorcana.db
+ *   LORCANA_DB_SOURCE=path yarn build:db
  *
  * Runs the app's own code, not a reimplementation: initializeLorcanaDatabase()
  * (the same first-launch sync a phone runs: set metadata plus any missing or

@@ -28,9 +28,9 @@ Write-Host 'Android builds will package it as android/app/src/main/assets/www/lo
 Write-Host 'Checking the staged database (__tests__/prebuiltDb.test.ts)...'
 Push-Location $repoRoot
 try {
-    npx jest __tests__/prebuiltDb.test.ts --silent
+    yarn jest __tests__/prebuiltDb.test.ts --silent
     if ($LASTEXITCODE -ne 0) {
-        Write-Error 'Staged database failed the bundled-DB checks (user data, NULL foil-only prices, ...). Use `npm run build:db` to produce a clean one.'
+        Write-Error 'Staged database failed the bundled-DB checks (user data, NULL foil-only prices, ...). Use `yarn build:db` to produce a clean one.'
         exit 1
     }
 } finally {

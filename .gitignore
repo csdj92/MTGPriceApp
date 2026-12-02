@@ -81,3 +81,6 @@ yarn-error.log
 .cursor/mcp.json
 android/.gradle-user/
 android/app/src/main/assets/www/lorcana.db.version
+
+# Yarn is the package manager; keep a single lockfile
+package-lock.json
