@@ -39,6 +39,26 @@ export type TestDb = {
   file: string;
 };
 
+/**
+ * Pins a card's stored price in both price locations so tests don't depend on
+ * whatever prices the bundled catalog happened to be built with.
+ */
+export const seedPrice = (
+  db: TestDb,
+  cardId: string,
+  p: { usd: number | null; usd_foil: number | null; last_updated?: string }
+) => {
+  const ts = p.last_updated ?? '2026-01-01T00:00:00.000Z';
+  db.all(
+    'INSERT OR REPLACE INTO lorcana_card_prices (card_id, usd, usd_foil, tcgplayer_id, last_updated) VALUES (?, ?, ?, NULL, ?) RETURNING card_id',
+    [cardId, p.usd, p.usd_foil, ts],
+  );
+  db.all(
+    'UPDATE lorcana_cards SET price_usd = ?, price_usd_foil = ?, last_updated = ? WHERE Unique_ID = ? RETURNING id',
+    [p.usd === null ? null : String(p.usd), p.usd_foil === null ? null : String(p.usd_foil), ts, cardId],
+  );
+};
+
 /** Opens a throwaway copy of `source` (defaults to the bundled database). */
 export const openTestDb = (source: string = PREBUILT_DB): TestDb => {
   const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'lorcana-test-')), 'lorcana.db');

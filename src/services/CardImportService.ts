@@ -12,6 +12,7 @@ import {
 } from '../utils/lorcanaSetMapping';
 import { getPreferredLorcastImageUrl } from '../utils/lorcastImage';
 import { buildLorcanaColorString } from '../utils/formatters';
+import { toStoredLorcanaPrices } from '../utils/effectivePrice';
 
 export interface ImportProgress {
     totalSets: number;
@@ -74,6 +75,8 @@ class CardImportService {
             throw new Error(`Unable to create Unique_ID for card "${card.name}"`);
         }
 
+        const storedPrices = toStoredLorcanaPrices(card.rarity, card.prices?.usd, card.prices?.usd_foil);
+
         return {
             // Primary identifiers
             Unique_ID: uniqueId,
@@ -106,9 +109,9 @@ class CardImportService {
             Date_Modified: timestamp,
             last_updated: timestamp,
 
-            // Prices
-            price_usd: card.prices?.usd || null,
-            price_usd_foil: card.prices?.usd_foil || null,
+            // Prices (same storage rule as PriceService: foil-only/Enchanted use the foil price as usd)
+            price_usd: storedPrices.usd,
+            price_usd_foil: storedPrices.usd_foil,
 
             // Collection status
             collected: 0,
@@ -224,25 +227,24 @@ class CardImportService {
                 throw error;
             }
 
-            // Update price table
-            if (dbCard.price_usd || dbCard.price_usd_foil) {
-                try {
-                    await db.executeSql(
-                        `INSERT OR REPLACE INTO lorcana_card_prices
-                        (card_id, usd, usd_foil, tcgplayer_id, last_updated)
-                        VALUES (?, ?, ?, ?, ?)`,
-                        [
-                            dbCard.Unique_ID,
-                            dbCard.price_usd,
-                            dbCard.price_usd_foil,
-                            tcgplayerId,
-                            dbCard.last_updated
-                        ]
-                    );
-                } catch (error) {
-                    console.error(`[CardImport]   ✗ Price UPDATE failed for ${dbCard.Name}:`, error);
-                    throw error;
-                }
+            // Mirror lorcana_cards.price_* into the price table unconditionally: when
+            // Lorcast drops a price, an old row here would disagree with lorcana_cards.
+            try {
+                await db.executeSql(
+                    `INSERT OR REPLACE INTO lorcana_card_prices
+                    (card_id, usd, usd_foil, tcgplayer_id, last_updated)
+                    VALUES (?, ?, ?, ?, ?)`,
+                    [
+                        dbCard.Unique_ID,
+                        dbCard.price_usd,
+                        dbCard.price_usd_foil,
+                        tcgplayerId,
+                        dbCard.last_updated
+                    ]
+                );
+            } catch (error) {
+                console.error(`[CardImport]   ✗ Price UPDATE failed for ${dbCard.Name}:`, error);
+                throw error;
             }
 
             return 'updated';

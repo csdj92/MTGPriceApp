@@ -23,3 +23,16 @@ $sizeMb = [Math]::Round($stagedFile.Length / 1MB, 2)
 
 Write-Host "Staged Lorcana database to $destinationPath ($sizeMb MB)."
 Write-Host 'Android builds will package it as android/app/src/main/assets/www/lorcana.db.'
+
+# Refuse to leave a database with user data or broken prices in prebuilt/.
+Write-Host 'Checking the staged database (__tests__/prebuiltDb.test.ts)...'
+Push-Location $repoRoot
+try {
+    npx jest __tests__/prebuiltDb.test.ts --silent
+    if ($LASTEXITCODE -ne 0) {
+        Write-Error 'Staged database failed the bundled-DB checks (user data, NULL foil-only prices, ...). Use `npm run build:db` to produce a clean one.'
+        exit 1
+    }
+} finally {
+    Pop-Location
+}

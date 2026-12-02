@@ -1,6 +1,7 @@
 import { getLorcanaDatabase } from './DatabaseAccess';
 import { LorcastCard, lorcastAPI } from './LorcastAPIService';
 import { getPreferredLorcastImageUrl } from '../utils/lorcastImage';
+import { toStoredLorcanaPrices } from '../utils/effectivePrice';
 
 export type PriceLookupCard = {
     Name: string;
@@ -266,13 +267,8 @@ class PriceService {
     }
 
     private toPricePayload(card: PriceLookupCard, lorcastCard: LorcastCard): LorcanaPrice {
-        const isEnchanted = normalizeText(card.Rarity) === 'enchanted';
-        const usd = normalizePriceValue(lorcastCard?.prices?.usd);
-        const usdFoil = normalizePriceValue(lorcastCard?.prices?.usd_foil);
-
         return {
-            usd: isEnchanted ? (usdFoil || usd) : (usd || usdFoil),
-            usd_foil: usdFoil,
+            ...toStoredLorcanaPrices(card.Rarity, lorcastCard?.prices?.usd, lorcastCard?.prices?.usd_foil),
             tcgplayer_id: lorcastCard?.tcgplayer_id !== null && lorcastCard?.tcgplayer_id !== undefined
                 ? String(lorcastCard.tcgplayer_id)
                 : null,

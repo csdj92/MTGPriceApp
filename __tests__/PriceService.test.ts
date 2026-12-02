@@ -3,7 +3,7 @@
  * the bundled database with the Lorcast API mocked.
  */
 import {afterEach, beforeEach, describe, expect, it, jest} from '@jest/globals';
-import {openTestDb, TestDb} from '../testing/sqliteTestDb';
+import {openTestDb, seedPrice, TestDb} from '../testing/sqliteTestDb';
 
 let mockDb: TestDb;
 
@@ -29,12 +29,15 @@ const setPriceAge = (id: string, iso: string) =>
   mockDb.all('UPDATE lorcana_card_prices SET last_updated = ? WHERE card_id = ? RETURNING card_id', [iso, id]);
 
 const offline = () => {
-  mockFetchCard.mockResolvedValue(null); // LorcastAPIService.mockFetchCard swallows network errors and returns null
+  mockFetchCard.mockResolvedValue(null); // LorcastAPIService.fetchCard swallows network errors and returns null
   mockSearchCards.mockRejectedValue(new Error('Network request failed'));
 };
 
 beforeEach(() => {
   mockDb = openTestDb();
+  // Stale (older than 24h) stored prices; FAB-242 in the legacy foil-only shape (usd NULL).
+  seedPrice(mockDb, 'SSK-158', {usd: 0.24, usd_foil: null});
+  seedPrice(mockDb, 'FAB-242', {usd: null, usd_foil: 1526.15});
   mockFetchCard.mockReset();
   mockSearchCards.mockReset();
 });

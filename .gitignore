@@ -80,3 +80,4 @@ yarn-error.log
 !prebuilt/lorcana.db
 .cursor/mcp.json
 android/.gradle-user/
+android/app/src/main/assets/www/lorcana.db.version

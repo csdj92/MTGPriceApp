@@ -1,6 +1,6 @@
 /** Deck value must count foil-only printings, both in SQL (deck list) and in JS (deck stats). */
 import {afterEach, beforeEach, describe, expect, it, jest} from '@jest/globals';
-import {openTestDb, TestDb} from '../testing/sqliteTestDb';
+import {openTestDb, seedPrice, TestDb} from '../testing/sqliteTestDb';
 
 let mockDb: TestDb;
 jest.mock('../src/services/DatabaseAccess', () => ({
@@ -11,6 +11,8 @@ const DeckService = require('../src/services/DeckService');
 
 beforeEach(() => {
   mockDb = openTestDb();
+  seedPrice(mockDb, 'FAB-242', {usd: null, usd_foil: 1526.15}); // foil-only, legacy shape
+  seedPrice(mockDb, 'SSK-158', {usd: 0.24, usd_foil: null});
 });
 afterEach(() => mockDb.close());
 

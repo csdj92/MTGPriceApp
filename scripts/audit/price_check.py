@@ -1,4 +1,4 @@
-import sqlite3, sys, json, time, random, urllib.request, urllib.parse, statistics
+import sqlite3, sys, json, time, random, urllib.request, urllib.error, urllib.parse, statistics
 db = sqlite3.connect(f"file:{sys.argv[1]}?mode=ro", uri=True)
 random.seed(42)
 rows = db.execute("""select c.Unique_ID,c.Name,c.Set_ID,c.Set_Num,c.Card_Num,c.Rarity,p.usd,p.usd_foil
@@ -13,14 +13,23 @@ sample = random.sample(sample, min(30, len(sample)))
 def get(url):
     req = urllib.request.Request(url, headers={"User-Agent": "card-price-audit/1.0"})
     with urllib.request.urlopen(req, timeout=15) as r: return json.load(r)
+# Lorcast's card endpoint wants its own, case-sensitive set code ("5", "P2", "cp"); our Set_ID is canonicalized.
+lorcast_code = {s["code"].upper(): s["code"] for s in get("https://api.lorcast.com/v0/sets")["results"]}
+LETTER_TO_NUM = {"TFC":"1","ROF":"2","INK":"3","URS":"4","SSK":"5","AZS":"6","ARI":"7","ROJ":"8","FAB":"9","WHI":"10"}
 out = []
 for uid,name,sid,snum,cnum,rar,usd,foil in sample:
     time.sleep(0.2)
     live=None; how=""
     try:
-        if snum and cnum:
-            live = get(f"https://api.lorcast.com/v0/cards/{snum}/{cnum}"); how="direct"
-        else:
+        # exact printing: Unique_ID is "<set>-<collector>", and Lorcast accepts the same set code
+        set_code, _, collector = uid.partition("-")
+        try:
+            code = lorcast_code.get(LETTER_TO_NUM.get(set_code, set_code).upper(), set_code)
+            live = get(f"https://api.lorcast.com/v0/cards/{urllib.parse.quote(code)}/{urllib.parse.quote(collector)}"); how="direct"
+        except urllib.error.HTTPError as e:
+            if e.code != 404: raise
+            live = None
+        if live is None:
             base,_,ver = name.partition(" - ")
             q = f'name:"{base}"' + (f' version:"{ver}"' if ver else "")
             res = get("https://api.lorcast.com/v0/cards/search?" + urllib.parse.urlencode({"q":q,"unique":"prints"}))["results"]
