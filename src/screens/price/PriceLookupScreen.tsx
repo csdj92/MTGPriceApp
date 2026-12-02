@@ -132,7 +132,17 @@ const PriceLookupScreen: React.FC<Props> = ({ navigation }) => {
       if (OcrService.checkDuplicate(duplicateKey)) return;
       isVerifyingRef.current = true;
       setIsVerifying(true);
+      const identifyStart = Date.now();
       const found = await CardSearchService.findLorcanaCard(mainName, result.subtype, selectedSet, result.cardNumber, result.setNumber);
+      // Measurement hook for scripts/audit/scan_eval.py (read via `adb logcat -s ReactNativeJS`).
+      console.log('[ScanEval] ' + JSON.stringify({
+        ocr: { name: mainName, subtype: result.subtype, cardNumber: result.cardNumber, setNumber: result.setNumber },
+        kind: found?.kind ?? 'none',
+        ids: found ? (found.kind === 'single' ? [found.card.Unique_ID] : found.cards.map(c => c.Unique_ID)) : [],
+        usd: found?.kind === 'single' ? (found.card as LorcanaDbCard).prices?.usd ?? null : null,
+        usdFoil: found?.kind === 'single' ? (found.card as LorcanaDbCard).prices?.usd_foil ?? null : null,
+        ms: Date.now() - identifyStart,
+      }));
       if (!found) { showScanFeedback('Card not recognised'); return; }
       if (found.kind === 'multiple') {
         if (found.cards.length === 1) {
