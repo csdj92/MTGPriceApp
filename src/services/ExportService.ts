@@ -949,7 +949,7 @@ class ExportService {
       }
 
       await db.executeSql(
-        'UPDATE lorcana_cards SET Set_ID = UPPER(REPLACE(Set_ID, "set_", "")) WHERE Set_ID LIKE "set_%"'
+        "UPDATE lorcana_cards SET Set_ID = UPPER(REPLACE(Set_ID, 'set_', '')) WHERE Set_ID LIKE 'set_%'"
       );
 
     } catch (error) {

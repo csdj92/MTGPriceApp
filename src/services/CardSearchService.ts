@@ -3,7 +3,10 @@ import {
   searchLorcanaCards,
   searchLorcanaCardsByCollector,
   getLorcanaCardWithPrice,
+  getLorcanaBaseNames,
+  searchLorcanaCardsBySubtype,
 } from './LorcanaService';
+import { closestNames, editDistance, ocrNormalizeName } from '../utils/fuzzyName';
 import type { LorcanaCard } from '../types/lorcana';
 
 export type CardSearchResult =
@@ -36,6 +39,16 @@ const getCardSubtype = (cardName?: string | null): string => {
   const parts = cardName.split(' - ');
   if (parts.length < 2) return '';
   return parts.slice(1).join(' - ').trim().toUpperCase();
+};
+
+const matchesSubtype = (card: LorcanaCard, normalizedSubtype: string): boolean => {
+  const cardSubtype = getCardSubtype(card.Name);
+  if (!cardSubtype || !normalizedSubtype) return false;
+  return (
+    cardSubtype === normalizedSubtype ||
+    cardSubtype.includes(normalizedSubtype) ||
+    normalizedSubtype.includes(cardSubtype)
+  );
 };
 
 /**
@@ -79,19 +92,18 @@ export const CardSearchService = {
       if (collectorResults.length > 0) {
         const normalizedMainName = normalizeBaseName(mainName);
         const normalizedSubtype = normalizeSubtype(subtype);
-        const narrowedByName = collectorResults.filter(card => getCardBaseName(card.Name) === normalizedMainName);
+        let narrowedByName = collectorResults.filter(card => getCardBaseName(card.Name) === normalizedMainName);
+        if (narrowedByName.length === 0) {
+          // Name misread: pick the collector-number candidate whose name is closest to what OCR saw.
+          const close = new Set(
+            closestNames(mainName, collectorResults.map(card => getCardBaseName(card.Name))).map(normalizeBaseName)
+          );
+          narrowedByName = collectorResults.filter(card => close.has(getCardBaseName(card.Name)));
+        }
         let resolvedResults = narrowedByName.length > 0 ? narrowedByName : collectorResults;
 
         if (resolvedResults.length > 1 && normalizedSubtype.length >= 3) {
-          const narrowedBySubtype = resolvedResults.filter(card => {
-            const cardSubtype = getCardSubtype(card.Name);
-            if (!cardSubtype) return false;
-            return (
-              cardSubtype === normalizedSubtype ||
-              cardSubtype.includes(normalizedSubtype) ||
-              normalizedSubtype.includes(cardSubtype)
-            );
-          });
+          const narrowedBySubtype = resolvedResults.filter(card => matchesSubtype(card, normalizedSubtype));
           if (narrowedBySubtype.length > 0) {
             resolvedResults = narrowedBySubtype;
           }
@@ -112,7 +124,37 @@ export const CardSearchService = {
       }
     }
 
-    const results = await searchLorcanaCards(mainName, subtype, selectedSet ?? undefined);
+    let results = await searchLorcanaCards(mainName, subtype, selectedSet ?? undefined);
+    const readSubtype = normalizeSubtype(subtype);
+    const subtypeContradicts =
+      readSubtype.length >= 3 && results.length > 0 && !results.some(card => matchesSubtype(card, readSubtype));
+    if (results.length === 0 || subtypeContradicts) {
+      // No match, or only substring matches whose subtitle disagrees with the one OCR read
+      // ("NAMA" -> "Namaari"): OCR likely misread a letter. Try the closest real name(s).
+      const candidates = closestNames(mainName, await getLorcanaBaseNames());
+      if (candidates.length > 0) {
+        Logger.debug(`[CardSearchService] Fuzzy name match "${mainName}" -> ${candidates.join(', ')}`);
+        const perName = await Promise.all(
+          candidates.map(name => searchLorcanaCards(name, subtype, selectedSet ?? undefined))
+        );
+        const fuzzyResults = perName.flat();
+        if (results.length === 0 || fuzzyResults.some(card => matchesSubtype(card, readSubtype))) {
+          results = fuzzyResults;
+        }
+      }
+      // Short names ("RAY" read as "RRY") get no fuzzy tolerance, but a long subtitle read
+      // exactly is nearly unique: accept a card with that subtitle and a name one letter off.
+      const stillUnresolved = results.length === 0 || !results.some(card => matchesSubtype(card, readSubtype));
+      if (stillUnresolved && readSubtype.length >= 6) {
+        const readName = ocrNormalizeName(mainName);
+        const bySubtype = (await searchLorcanaCardsBySubtype(subtype as string)).filter(
+          (card: LorcanaCard) => editDistance(readName, ocrNormalizeName(getCardBaseName(card.Name)), 1) <= 1
+        );
+        if (bySubtype.length > 0) {
+          results = bySubtype;
+        }
+      }
+    }
     const narrowedBySetNumber =
       parsedSetNumber !== null
         ? results.filter(card => toPositiveInt(card.Set_Num) === parsedSetNumber)

@@ -52,3 +52,12 @@ Fill `labels.csv` in scan order. Use real cards. The point is to cover the cases
 | Date | Commit | Integrity problem rows | Price median drift | Foil-only prices NULL | Scan top-1 | Identify median ms | Cold start median ms |
 |---|---|---|---|---|---|---|---|
 | 2026-12-02 | 8d5bbad | 331 | 16.7% (12/30 stored NULL) | 329 | _phone needed_ | _phone needed_ | _phone needed_ |
+
+## Pending phone validation: native name filter (`LiveOcr.kt`)
+
+`__tests__/identify.test.ts` mirrors the native filters. 187 of 3,519 card names (5.3%) can never be emitted as a name:
+- **Characters:** 179 names contain `!`, `&`, `.`, digits, or `’` (`Ambush!`, `Belle & Beast`, `B.E.N.`, `99 Puppies`). `LORCANA_NAME_REGEX` only allows `A-Z`, whitespace, `'`, `,` and `-`.
+- **Keyword filter:** 8 names are rejected because `KEYWORD_FILTER` matches substrings, not whole words (`Black Heron`, `Chemical Reaction`, `The Mob Song`, `Zero to Hero`).
+- **Subtitles:** 93 subtitles in `"quotes"` are dropped by `LORCANA_VERSION_REGEX`.
+
+These cards can only be identified through the collector-number line. The candidate fix is to add `\b` word boundaries to `KEYWORD_FILTER`, and allow `!&.’"` and digits in the name and version regexes. Caps-lock ability names in the card text also pass the name filter and compete for the name slot, so the change can lower accuracy as well as raise it. **Apply it only with a before/after run of the photo set above.**

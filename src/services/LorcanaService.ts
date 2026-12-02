@@ -966,12 +966,12 @@ export const searchLorcanaCards = async (name: string, subtype?: string | null, 
             [results] = await db.executeSql(
                 `SELECT * FROM lorcana_cards 
                  WHERE Name IS NOT NULL 
-                 AND UPPER(SUBSTR(Name, 1, INSTR(Name, " - ") - 1)) = UPPER(?) 
+                 AND UPPER(SUBSTR(Name, 1, INSTR(Name, ' - ') - 1)) = UPPER(?) 
                  AND (
-                     UPPER(SUBSTR(Name, INSTR(Name, " - ") + 3)) LIKE UPPER(?)
-                     OR UPPER(SUBSTR(Name, INSTR(Name, " - ") + 3)) LIKE UPPER(?)
-                     OR UPPER(?) LIKE UPPER(SUBSTR(Name, INSTR(Name, " - ") + 3)) || '%'
-                     OR UPPER(SUBSTR(Name, INSTR(Name, " - ") + 3)) LIKE '%' || UPPER(?) || '%'
+                     UPPER(SUBSTR(Name, INSTR(Name, ' - ') + 3)) LIKE UPPER(?)
+                     OR UPPER(SUBSTR(Name, INSTR(Name, ' - ') + 3)) LIKE UPPER(?)
+                     OR UPPER(?) LIKE UPPER(SUBSTR(Name, INSTR(Name, ' - ') + 3)) || '%'
+                     OR UPPER(SUBSTR(Name, INSTR(Name, ' - ') + 3)) LIKE '%' || UPPER(?) || '%'
                  ) ${addSetIdToQuery};`,
                 params
             );
@@ -985,7 +985,7 @@ export const searchLorcanaCards = async (name: string, subtype?: string | null, 
         }
         
         [results] = await db.executeSql(
-            `SELECT * FROM lorcana_cards WHERE Name IS NOT NULL AND UPPER(SUBSTR(Name, 1, INSTR(Name, " - ") - 1)) = UPPER(?) ${addSetIdToQuery};`,
+            `SELECT * FROM lorcana_cards WHERE Name IS NOT NULL AND UPPER(SUBSTR(Name, 1, INSTR(Name, ' - ') - 1)) = UPPER(?) ${addSetIdToQuery};`,
             params
         );
     }
@@ -1006,6 +1006,31 @@ export const searchLorcanaCards = async (name: string, subtype?: string | null, 
     
     return results.rows.raw();
 }
+
+/** Cards whose subtitle (the part after " - ") equals `subtype`, case-insensitive. */
+export const searchLorcanaCardsBySubtype = async (subtype: string) => {
+    const db = await getDB();
+    const [results] = await db.executeSql(
+        `SELECT * FROM lorcana_cards
+         WHERE INSTR(Name, ' - ') > 0 AND UPPER(SUBSTR(Name, INSTR(Name, ' - ') + 3)) = UPPER(?)`,
+        [subtype.trim()]
+    );
+    return results.rows.raw();
+};
+
+/** Distinct card base names ("Elsa" for "Elsa - Ice Artisan"), for fuzzy OCR matching. */
+export const getLorcanaBaseNames = async (): Promise<string[]> => {
+    const db = await getDB();
+    const [results] = await db.executeSql(
+        `SELECT DISTINCT CASE WHEN INSTR(Name, ' - ') > 0 THEN SUBSTR(Name, 1, INSTR(Name, ' - ') - 1) ELSE Name END AS base
+         FROM lorcana_cards WHERE Name IS NOT NULL`
+    );
+    const names: string[] = [];
+    for (let i = 0; i < results.rows.length; i++) {
+        names.push(results.rows.item(i).base);
+    }
+    return names;
+};
 
 export const searchLorcanaCardsByCollector = async (
     cardNumber: number,
@@ -1185,7 +1210,7 @@ export const clearLorcanaDatabase = async () => {
     try {
         const db = await getDB();
         await db.executeSql('DELETE FROM lorcana_cards;');
-        await db.executeSql('DELETE FROM sqlite_sequence WHERE name="lorcana_cards";'); // Reset autoincrement
+        await db.executeSql("DELETE FROM sqlite_sequence WHERE name = 'lorcana_cards';"); // Reset autoincrement
         isInitialized = false;
     } catch (error) {
         handleError('Error clearing Lorcana database', error);
