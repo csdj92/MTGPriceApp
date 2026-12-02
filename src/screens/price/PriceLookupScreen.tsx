@@ -26,6 +26,7 @@ import UnifiedScannedList from '../../components/price-lookup/UnifiedScannedList
 import { searchLorcanaCards } from '../../services/LorcanaService';
 import CardScanner from '../../components/CardScanner';
 import { OcrService } from '../../services/OcrService';
+import { CameraService } from '../../services/CameraService';
 import { ScanConfirmer } from '../../services/scanConfirmer';
 import { CardSearchService } from '../../services/CardSearchService';
 import { CollectionService } from '../../services/CollectionService';
@@ -91,6 +92,12 @@ const PriceLookupScreen: React.FC<Props> = () => {
   useEffect(() => {
     if (!cameraActive) setCameraModalShown(false);
     scanConfirmerRef.current.reset();
+    if (!cameraActive) return;
+    // Tells the confirmer whether a card is still in front of the camera.
+    const sub = CameraService.addOcrFrameListener(frame => {
+      scanConfirmerRef.current.frame(frame?.state === 'searching' || frame?.state === 'locked');
+    });
+    return () => sub?.remove();
   }, [cameraActive]);
 
   useEffect(() => {

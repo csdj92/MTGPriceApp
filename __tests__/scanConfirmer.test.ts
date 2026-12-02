@@ -30,21 +30,32 @@ describe('ScanConfirmer', () => {
     expect(accepted).toHaveLength(1);
   });
 
-  it('adds it again after it has been out of view, for a second copy', () => {
+  it('adds it again after the camera has seen no card for a moment, for a second copy', () => {
     const c = new ScanConfirmer();
     c.observe(single('14-236'), 0);
     expect(c.observe(single('14-236'), 500).action).toBe('accept');
-    for (let t = 1000; t <= 4500; t += 500) {
-      c.observe(null, t); // card moved away
+    for (let t = 625; t <= 2500; t += 125) {
+      c.frame(false, t); // card moved away: frames see no card
     }
-    c.observe(single('14-236'), 5000);
-    expect(c.observe(single('14-236'), 5500).action).toBe('accept');
+    c.observe(single('14-236'), 3000);
+    expect(c.observe(single('14-236'), 3500).action).toBe('accept');
   });
 
-  it('does not count reads too far apart as agreeing', () => {
+  it('does not add a held card again when reads pause (Mulan: reads 3.4 s apart, card still in view)', () => {
     const c = new ScanConfirmer();
-    c.observe(single('14-242'), 0);
-    expect(c.observe(single('14-242'), 5000)).toEqual({action: 'wait'});
+    c.observe(single('14-234'), 0);
+    expect(c.observe(single('14-234'), 475).action).toBe('accept');
+    for (let t = 600; t <= 4000; t += 125) {
+      c.frame(true, t);
+    }
+    expect(c.observe(single('14-234'), 3866).action).toBe('wait');
+    expect(c.observe(single('14-234'), 4520).action).toBe('wait');
+  });
+
+  it('counts reads a few seconds apart as agreeing (Pepita: 3.05 s apart)', () => {
+    const c = new ScanConfirmer();
+    c.observe(single('14-233'), 0);
+    expect(c.observe(single('14-233'), 3050).action).toBe('accept');
   });
 
   it('opens the picker only when the same short list is read twice', () => {
