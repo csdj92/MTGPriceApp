@@ -17,6 +17,7 @@ import {
 } from '../utils/lorcanaSetMapping'
 import { getPreferredLorcastImageUrl } from '../utils/lorcastImage'
 import { buildLorcanaColorString } from '../utils/formatters'
+import { removeLegacyBundledRows } from './migrations/legacyBundledRows'
 
 // Enable promise support for SQLite
 enablePromise(true)
@@ -646,6 +647,16 @@ const runPostInitializationMaintenance = async (): Promise<void> => {
         console.log('[LorcanaService] JAF → ROJ fix completed');
     } catch (err) {
         console.error('[LorcanaService] Error running JAF ➔ ROJ fix:', err);
+    }
+
+    // Once per install: remove the dev collection rows older bundled DBs shipped with.
+    try {
+        const result = await removeLegacyBundledRows(await getDB());
+        if (!result.skipped) {
+            console.log(`[LorcanaService] Removed ${result.removedRows} collection rows that came from the old bundled database`);
+        }
+    } catch (err) {
+        console.error('[LorcanaService] Legacy bundled-row cleanup failed; will retry next launch:', err);
     }
 };
 
