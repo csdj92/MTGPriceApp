@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
     ActivityIndicator,
     FlatList,
@@ -19,7 +19,6 @@ import {
 import type { CollectionValuePoint } from '../../services/LorcanaService';
 import PortfolioValueChart from '../../components/lorcana/PortfolioValueChart';
 import { priceService } from '../../services/PriceService';
-import type { PriceLookupCard } from '../../services/PriceService';
 import LorcanaCardModal from '../../components/lorcana/LorcanaCardModal';
 import type { LorcanaCardWithPrice, PartialLorcanaCardWithPrice } from '../../types/lorcana';
 import { getImageSource } from '../../utils/imageUtils';
@@ -44,77 +43,46 @@ const getPrice = (card: PartialLorcanaCardWithPrice): number => {
     return parseFloat((usd ?? usdFoil ?? '0') as string) || 0;
 };
 
-const toPriceLookup = (card: PartialLorcanaCardWithPrice): PriceLookupCard => ({
-    Name: card.Name ?? card.name ?? '',
-    Unique_ID: card.Unique_ID,
-    Set_Num: card.Set_Num,
-    Card_Num: card.Card_Num,
-    Rarity: card.Rarity,
-});
 
 const TopCardsScreen: React.FC = () => {
     const { theme } = useTheme();
     const styles = useMemo(() => createStyles(theme), [theme]);
     const [cards, setCards] = useState<PartialLorcanaCardWithPrice[]>([]);
     const [loading, setLoading] = useState(true);
-    const [refreshingPrices, setRefreshingPrices] = useState(false);
     const [selectedCard, setSelectedCard] = useState<LorcanaCardWithPrice | null>(null);
     const [valueHistory, setValueHistory] = useState<CollectionValuePoint[]>([]);
     const [historyLoading, setHistoryLoading] = useState(true);
 
+    // Stored prices only: the daily per-set refresh keeps them current, and
+    // this reloads when it finishes (no per-card Lorcast requests on open).
+    const loadData = useCallback(async (isActive: () => boolean) => {
+        const [data, history] = await Promise.all([
+            getTopExpensiveOwnedCards(10),
+            getLorcanaCollectionValueHistory(30),
+        ]);
+        if (!isActive()) return;
+        setCards([...data].sort((a, b) => getPrice(b) - getPrice(a)));
+        setValueHistory(history);
+        setLoading(false);
+        setHistoryLoading(false);
+    }, []);
+
     useFocusEffect(
         useCallback(() => {
             let active = true;
-
-            const load = async () => {
-                setLoading(true);
-                setHistoryLoading(true);
-                const [data, history] = await Promise.all([
-                    getTopExpensiveOwnedCards(10),
-                    getLorcanaCollectionValueHistory(30),
-                ]);
-                if (!active) return;
-                setCards(data);
-                setValueHistory(history);
-                setLoading(false);
-                setHistoryLoading(false);
-
-                if (data.length === 0) return;
-
-                // Refresh prices in the background (cached lookups resolve
-                // locally; stale ones hit the API and persist to the db).
-                setRefreshingPrices(true);
-                const refreshed = await Promise.all(
-                    data.map(async card => {
-                        try {
-                            const price = await priceService.getCardPrice(toPriceLookup(card));
-                            return {
-                                ...card,
-                                prices: {
-                                    usd: price.usd ?? card.prices?.usd ?? null,
-                                    usd_foil: price.usd_foil ?? card.prices?.usd_foil ?? null,
-                                    tcgplayer_id: price.tcgplayer_id ?? null,
-                                },
-                            };
-                        } catch {
-                            return card;
-                        }
-                    })
-                );
-                if (!active) return;
-                refreshed.sort((a, b) => getPrice(b) - getPrice(a));
-                setCards(refreshed);
-                setRefreshingPrices(false);
-
-                // Fresh prices were persisted to the history table — rebuild the chart
-                const updatedHistory = await getLorcanaCollectionValueHistory(30);
-                if (active) setValueHistory(updatedHistory);
-            };
-
-            load();
+            loadData(() => active);
             return () => { active = false; };
-        }, [])
+        }, [loadData])
     );
+
+    useEffect(() => {
+        let mounted = true;
+        const unsubscribe = priceService.onPricesRefreshed(() => { loadData(() => mounted); });
+        return () => {
+            mounted = false;
+            unsubscribe();
+        };
+    }, [loadData]);
 
     const handleCardPress = useCallback(async (card: PartialLorcanaCardWithPrice) => {
         // Show what we have immediately, then hydrate full card details from
@@ -214,12 +182,6 @@ const TopCardsScreen: React.FC = () => {
                         <PortfolioValueChart points={valueHistory} loading={historyLoading} />
                         <View style={styles.headerRow}>
                             <Text style={styles.header}>Top 10 Most Valuable Cards</Text>
-                            {refreshingPrices && (
-                                <View style={styles.refreshIndicator}>
-                                    <ActivityIndicator size="small" color={theme.primary} />
-                                    <Text style={styles.refreshText}>Updating prices…</Text>
-                                </View>
-                            )}
                         </View>
                     </>
                 }
@@ -254,15 +216,6 @@ const createStyles = (theme: Theme) =>
             color: theme.textSecondary,
             textTransform: 'uppercase',
             letterSpacing: 0.5,
-        },
-        refreshIndicator: {
-            flexDirection: 'row',
-            alignItems: 'center',
-        },
-        refreshText: {
-            fontSize: 12,
-            color: theme.textSecondary,
-            marginLeft: 6,
         },
         row: {
             flexDirection: 'row',
