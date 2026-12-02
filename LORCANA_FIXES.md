@@ -3,6 +3,8 @@
 ## Overview
 This document outlines the fixes applied to resolve issues with the Lorcana card import system, duplicate card problems, and collection management functionality.
 
+> **Update 2026-12-02:** `cleanupDuplicateCards()` and the "Clean Up Duplicate Cards" step below were removed. It deleted every card whose `Set_ID` is numeric, but sets 11 and later (Winterspell, Wilds Unknown, ...) are legitimately stored with numeric Set_IDs, so it would have deleted whole sets and orphaned collection rows. `clearAllLorcanaCards()` and `getLorcanaDataIntegrityReport()` were removed with it. Use `python -I scripts/audit/integrity.py <db>` to check a database instead.
+
 ## Issues Fixed
 
 ### 1. Card Import Creates Duplicate Cards
