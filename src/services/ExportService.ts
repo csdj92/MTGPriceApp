@@ -960,22 +960,19 @@ class ExportService {
 
   private formatUniqueId(id: string | undefined): string {
     if (!id || typeof id !== 'string') {
-      // If id is undefined or not a string, return it as is or handle error
-      // For safety, returning a placeholder or throwing an error might be better
-      // but for now, we'll return it to avoid breaking if data is truly malformed.
       return id || '';
     }
+    // Normalize to the canonical unpadded format the import path stores
+    // (e.g. "WHI-1", not "WHI-001") so imported rows match existing cards.
     const parts = id.split('-');
     if (parts.length === 2) {
       const setId = parts[0];
-      const cardNumStr = parts[1];
-      const cardNum = parseInt(cardNumStr, 10);
-      // Only pad if cardNumStr is a number and its length is less than 3, and setId is not empty
-      if (setId && !isNaN(cardNum) && cardNumStr.length > 0 && cardNumStr.length < 3) {
-        return `${setId}-${String(cardNum).padStart(3, '0')}`;
+      const cardNum = parseInt(parts[1], 10);
+      if (setId && !isNaN(cardNum)) {
+        return `${setId}-${cardNum}`;
       }
     }
-    return id; // Return original if format is unexpected, already padded, or not numeric card part
+    return id; // Return original if format is unexpected or not numeric card part
   }
 }
 

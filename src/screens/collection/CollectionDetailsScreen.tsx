@@ -1,9 +1,9 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { View, StyleSheet, Text, TouchableOpacity, ActivityIndicator, Alert, Platform } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../../navigation/AppNavigator';
 import { databaseService } from '../../services/DatabaseService';
-import { getLorcanaCollectionCards, getLorcanaSetCollections, getLorcanaSetMissingCards, removeLorcanaCardFromCollection, } from '../../services/LorcanaService';
+import { getLorcanaSetCollections, getLorcanaSetMissingCards, removeLorcanaCardFromCollection, } from '../../services/LorcanaService';
 import { exportService, collectionEventEmitter } from '../../services/ExportService';
 import LorcanaGridView from '../../components/lorcana/LorcanaGridView';
 import type { LorcanaCardWithPrice, PartialLorcanaCardWithPrice } from '../../types/lorcana';
@@ -27,9 +27,6 @@ const CollectionDetailsScreen: React.FC<Props> = ({ route, navigation }) => {
     const [lorcanaCards, setLorcanaCards] = useState<PartialLorcanaCardWithPrice[]>([]);
     const [isLoading, setIsLoading] = useState(true);
     const [collection, setCollection] = useState<Collection | null>(null);
-    const [currentPage, setCurrentPage] = useState(1);
-    const [hasMore, setHasMore] = useState(true);
-    const [isLoadingMore, setIsLoadingMore] = useState(false);
 
     // Define loadCollection as a useCallback to properly handle dependencies
     const loadCollection = useCallback(async () => {
@@ -169,57 +166,6 @@ const CollectionDetailsScreen: React.FC<Props> = ({ route, navigation }) => {
         };
     }, [loadCollection]);
 
-    const loadMoreCards = async (page: number) => {
-        if (!hasMore || isLoadingMore) return;
-
-        setIsLoadingMore(true);
-        try {
-            const newCards = await getLorcanaCollectionCards(collectionId, page)
-                .catch(error => {
-                    console.error(`[CollectionDetailsScreen] Error getting Lorcana collection cards for page ${page}:`, error);
-                    return [];
-                });
-
-            if (newCards.length === 0) {
-                setHasMore(false);
-                return;
-            }
-
-            const validCards = newCards.filter(card =>
-                Boolean(card?.Unique_ID || card?.id)
-            ) as PartialLorcanaCardWithPrice[];
-
-            setLorcanaCards(prevCards => {
-                try {
-                    const updatedCards = page === 1 ? validCards : [...prevCards, ...validCards];
-
-                    // Calculate total value safely
-                    const totalValue = updatedCards.reduce((sum, card) => {
-                        const price = card.prices?.usd ? parseFloat(card.prices.usd) : 0;
-                        return sum + (isNaN(price) ? 0 : price);
-                    }, 0);
-
-                    // Update collection with new total value
-                    setCollection(prev => prev ? {
-                        ...prev,
-                        totalValue
-                    } : null);
-
-                    return updatedCards;
-                } catch (error) {
-                    console.error(`[CollectionDetailsScreen] Error processing Lorcana cards state update:`, error);
-                    return prevCards;
-                }
-            });
-            setCurrentPage(page);
-        } catch (error) {
-            console.error('Error loading more cards:', error);
-            setHasMore(false);
-        } finally {
-            setIsLoadingMore(false);
-        }
-    };
-
     const handleLorcanaCardPress = useCallback((card: PartialLorcanaCardWithPrice) => {
         // Safe navigation - make sure we have a valid card and collectionId
         if (card && collectionId) {
@@ -266,12 +212,6 @@ const CollectionDetailsScreen: React.FC<Props> = ({ route, navigation }) => {
             console.error('[CollectionDetailsScreen] Exception when removing Lorcana card from collection:', error);
         }
     }, [collectionId, collection, databaseService]);
-
-    const handleEndReached = () => {
-        if (!isLoading && !isLoadingMore && hasMore) {
-            loadMoreCards(currentPage + 1);
-        }
-    };
 
     const handleExportCollection = async () => {
         try {
@@ -377,21 +317,18 @@ const CollectionDetailsScreen: React.FC<Props> = ({ route, navigation }) => {
         }
     };
 
-    useEffect(() => {
-        if (lorcanaCards.length > 0) {
-            const totalValue = lorcanaCards.reduce((sum, card) => {
-                // Only count collected cards
-                if (!card.collected) return sum;
-                const price = card.prices?.usd ? parseFloat(card.prices.usd) : 0;
-                return sum + (isNaN(price) ? 0 : price);
-            }, 0);
-            setCollection(prev => prev ? { ...prev, totalValue } : null);
-        }
-    }, [lorcanaCards]);
-
-    // Prepare stats for LorcanaGridView
-    const lorcanaCardCount = lorcanaCards.filter(card => card.collected).length;
-    const lorcanaTotalValue =
+    // Prepare stats for LorcanaGridView. Memoized: an inline .filter() would
+    // hand LorcanaGridView a new array every render, invalidating its filter/
+    // sort memo and re-triggering image preloads for the whole set.
+    const validLorcanaCards = useMemo(
+        () => lorcanaCards.filter(card => card && typeof card.Unique_ID === 'string') as LorcanaCardWithPrice[],
+        [lorcanaCards]
+    );
+    const lorcanaCardCount = useMemo(
+        () => lorcanaCards.filter(card => card.collected).length,
+        [lorcanaCards]
+    );
+    const lorcanaTotalValue = useMemo(() =>
         lorcanaCards.reduce((sum, card) => {
             if (!card.collected) return sum;
 
@@ -409,12 +346,14 @@ const CollectionDetailsScreen: React.FC<Props> = ({ route, navigation }) => {
             const foilValue = quantityFoil * Number(priceToUseFoil);
 
             return sum + normalValue + foilValue;
-        }, 0).toFixed(2);
+        }, 0).toFixed(2),
+        [lorcanaCards]
+    );
 
     return (
         <View style={[styles.container]}>
             <LorcanaGridView
-                cards={lorcanaCards.filter(card => card && typeof card.Unique_ID === 'string') as LorcanaCardWithPrice[]}
+                cards={validLorcanaCards}
                 isLoading={isLoading}
                 onCardPress={handleLorcanaCardPress}
                 onDeleteCard={handleRemoveLorcanaCardFromCollection}

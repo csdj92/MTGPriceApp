@@ -265,6 +265,17 @@ class PriceService {
         };
     }
 
+    // Serializes DB writes so concurrent price lookups (updateAllPrices runs
+    // batches of 10 via Promise.all) can't interleave their BEGIN/COMMIT pairs
+    // on the shared connection.
+    private writeQueue: Promise<unknown> = Promise.resolve();
+
+    private runExclusive<T>(fn: () => Promise<T>): Promise<T> {
+        const result = this.writeQueue.then(fn, fn);
+        this.writeQueue = result.catch(() => undefined);
+        return result;
+    }
+
     private async isFirstScan(cardId: string): Promise<boolean> {
         const db = await getLorcanaDatabase();
         const [result] = await db.executeSql(
@@ -371,9 +382,26 @@ class PriceService {
         const imageUrl = getPreferredLorcastImageUrl(lorcastCard);
 
         if (card.Unique_ID) {
-            const firstScan = await this.isFirstScan(card.Unique_ID);
-            await this.persistCurrentPrice(card.Unique_ID, price, imageUrl);
-            await this.savePriceHistory(card.Unique_ID, price, firstScan);
+            const cardId = card.Unique_ID;
+            // One transaction per card: the current price and its history row
+            // are written atomically instead of as separate implicit commits.
+            await this.runExclusive(async () => {
+                const db = await getLorcanaDatabase();
+                await db.executeSql('BEGIN TRANSACTION');
+                try {
+                    const firstScan = await this.isFirstScan(cardId);
+                    await this.persistCurrentPrice(cardId, price, imageUrl);
+                    await this.savePriceHistory(cardId, price, firstScan);
+                    await db.executeSql('COMMIT');
+                } catch (error) {
+                    try {
+                        await db.executeSql('ROLLBACK');
+                    } catch {
+                        // ignore rollback failure; the original error matters more
+                    }
+                    throw error;
+                }
+            });
         }
 
         return price;

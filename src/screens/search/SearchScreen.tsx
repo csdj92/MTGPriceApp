@@ -15,7 +15,7 @@ import CardSearch from '../../components/CardSearch';
 import LorcanaCardList from '../../components/LorcanaCardList';
 import CollectionSelectionModal from '../../components/CollectionSelectionModal';
 import BuyListFAB from '../../components/lorcana/BuyListFAB';
-import { databaseService } from '../../services/DatabaseService';
+import { addCardToLorcanaCollection, markCardAsCollected } from '../../services/LorcanaService';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import { useTheme } from '../../context/ThemeContext';
 const Icon = MaterialCommunityIcons as any;
@@ -44,19 +44,9 @@ const SearchScreen = () => {
         if (!selectedCard) return;
 
         try {
-            Alert.alert(
-                'Success',
-                `Added ${selectedCard.Name} to collection`,
-                [
-                    {
-                        text: 'OK',
-                        onPress: () => {
-                            setIsCollectionModalVisible(false);
-                            setSelectedCard(null);
-                        }
-                    }
-                ]
-            );
+            await addCardToLorcanaCollection(selectedCard.Unique_ID, collectionId);
+            await markCardAsCollected(selectedCard.Unique_ID);
+            Alert.alert('Success', `Added ${selectedCard.Name} to collection`);
         } catch (error) {
             console.error('Error adding card to collection:', error);
             Alert.alert('Error', 'Failed to add card to collection');

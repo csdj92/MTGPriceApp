@@ -35,7 +35,7 @@ class AndroidShareModule(private val reactContext: ReactApplicationContext) : Re
             intent.type = mimeType
             intent.putExtra(Intent.EXTRA_STREAM, contentUri)
             intent.putExtra(Intent.EXTRA_SUBJECT, title)
-            intent.putExtra(Intent.EXTRA_TEXT, "Shared from MTG Price App")
+            intent.putExtra(Intent.EXTRA_TEXT, "Shared from Lorcana Collector")
             
             // Add flags to grant temporary read permission to the receiving app
             intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)

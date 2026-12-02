@@ -1,5 +1,5 @@
 import { useState, useCallback, useEffect } from 'react';
-import { Alert } from 'react-native';
+import { Alert, Platform, ToastAndroid } from 'react-native';
 import { getDB, addCardToLorcanaCollection } from '../services/LorcanaService';
 import type { LorcanaCardWithPrice } from '../types/lorcana';
 
@@ -10,7 +10,10 @@ interface UseLorcanaCollectionProps {
 export const useLorcanaCollection = ({ onCardsUpdate }: UseLorcanaCollectionProps) => {
     const [failedPriceLookups] = useState<Set<string>>(new Set());
 
-    const addToCollection = useCallback(async (card: LorcanaCardWithPrice) => {
+    const addToCollection = useCallback(async (
+        card: LorcanaCardWithPrice,
+        options?: { silent?: boolean }
+    ) => {
         try {
             if (!card.Set_ID) {
                 console.error('[useLorcanaCollection] Card has no Set_ID, cannot find collection', card);
@@ -80,12 +83,19 @@ export const useLorcanaCollection = ({ onCardsUpdate }: UseLorcanaCollectionProp
             
             // Success feedback
             console.log('[useLorcanaCollection] Card added to collection:', card.Name);
-            Alert.alert('Success', `Added ${card.Name} to your collection`);
-            
+            if (!options?.silent) {
+                // Non-blocking feedback — no OK button to dismiss
+                if (Platform.OS === 'android') {
+                    ToastAndroid.show(`Added ${card.Name}`, ToastAndroid.SHORT);
+                }
+            }
+
             return true;
         } catch (error) {
             console.error('[useLorcanaCollection] Error updating card collection status:', error);
-            Alert.alert('Error', 'Failed to add card to collection. Please try again.');
+            if (!options?.silent) {
+                Alert.alert('Error', 'Failed to add card to collection. Please try again.');
+            }
             return false;
         }
     }, []);

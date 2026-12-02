@@ -1,9 +1,10 @@
 import { useState, useCallback } from 'react';
+import { Alert } from 'react-native';
 import type { LorcanaCardWithPrice } from '../types/lorcana';
 
 interface UseGridSelectionModeParams {
     filteredCards: LorcanaCardWithPrice[];
-    addToCollection: (card: LorcanaCardWithPrice) => Promise<any>;
+    addToCollection: (card: LorcanaCardWithPrice, options?: { silent?: boolean }) => Promise<any>;
     refreshCollectionStatus: (cards: LorcanaCardWithPrice[]) => void;
     onDeleteCard: (card: LorcanaCardWithPrice) => void;
     cards: LorcanaCardWithPrice[];
@@ -49,13 +50,26 @@ export function useGridSelectionMode({
             selectedCardIds.has(card.Unique_ID)
         );
 
+        // Add silently and show one summary alert instead of one modal per card
+        let added = 0;
         for (const card of selectedCards) {
-            await addToCollection(card);
+            const success = await addToCollection(card, { silent: true });
+            if (success) added++;
         }
 
         handleCancelSelection();
         if (refreshCollectionStatus && cards) {
             refreshCollectionStatus(cards);
+        }
+
+        if (selectedCards.length > 0) {
+            const failed = selectedCards.length - added;
+            Alert.alert(
+                failed === 0 ? 'Success' : 'Partially added',
+                failed === 0
+                    ? `Added ${added} card${added === 1 ? '' : 's'} to your collection`
+                    : `Added ${added} of ${selectedCards.length} cards; ${failed} failed`
+            );
         }
     }, [selectedCardIds, filteredCards, addToCollection, refreshCollectionStatus, cards, handleCancelSelection]);
 

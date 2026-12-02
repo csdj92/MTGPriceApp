@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
 import { StyleSheet } from 'react-native';
 import { useTheme } from '../context/ThemeContext';
 import type { Theme } from '../context/ThemeContext';
@@ -36,10 +36,17 @@ export function useThemedStyles<T>(
   styleCreator: (theme: Theme) => T
 ): T {
   const { theme } = useTheme();
-  
+
+  // Callers pass inline arrow functions, so styleCreator gets a new identity
+  // every render. Read it through a ref and memoize on the theme alone —
+  // otherwise StyleSheet.create would re-run on every render of every themed
+  // component.
+  const styleCreatorRef = useRef(styleCreator);
+  styleCreatorRef.current = styleCreator;
+
   return useMemo(() => {
-    return StyleSheet.create(styleCreator(theme) as any);
-  }, [theme, styleCreator]);
+    return StyleSheet.create(styleCreatorRef.current(theme) as any);
+  }, [theme]);
 }
 
 export default useThemedStyles; 

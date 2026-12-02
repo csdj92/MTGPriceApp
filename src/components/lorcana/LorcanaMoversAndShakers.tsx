@@ -33,32 +33,45 @@ export const LorcanaMoversAndShakers: React.FC<LorcanaMoversAndShakersProps> = (
     const styles = useStyles();
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
-    const [priceChanges, setPriceChanges] = useState<{card: LorcanaCard, priceChange: number, foilPriceChange: number}[]>([]);
+    const [priceChanges, setPriceChanges] = useState<{card: LorcanaCard, priceChange: number, foilPriceChange: number, ownedQuantity: number}[]>([]);
     const [selectedTimeframe, setSelectedTimeframe] = useState<'7d' | '30d'>(timeframe);
 
     useEffect(() => {
+        // Guard against out-of-order responses (rapid timeframe toggles) and
+        // setState after unmount.
+        let cancelled = false;
+
+        const loadPriceChanges = async () => {
+            try {
+                setLoading(true);
+                setError(null);
+
+                const changes = await getLorcanaSignificantPriceChanges(
+                    selectedTimeframe,
+                    limit,
+                    minChangePercent
+                );
+
+                if (!cancelled) {
+                    setPriceChanges(changes);
+                }
+            } catch (err) {
+                console.error('Error loading price changes:', err);
+                if (!cancelled) {
+                    setError('Failed to load price change data. Please try again later.');
+                }
+            } finally {
+                if (!cancelled) {
+                    setLoading(false);
+                }
+            }
+        };
+
         loadPriceChanges();
+        return () => {
+            cancelled = true;
+        };
     }, [selectedTimeframe, limit, minChangePercent]);
-
-    const loadPriceChanges = async () => {
-        try {
-            setLoading(true);
-            setError(null);
-
-            const changes = await getLorcanaSignificantPriceChanges(
-                selectedTimeframe,
-                limit,
-                minChangePercent
-            );
-
-            setPriceChanges(changes);
-        } catch (err) {
-            console.error('Error loading price changes:', err);
-            setError('Failed to load price change data. Please try again later.');
-        } finally {
-            setLoading(false);
-        }
-    };
 
     const formatPrice = (price: string | number | null): string => {
         if (price === null || price === undefined) return 'N/A';
@@ -70,8 +83,8 @@ export const LorcanaMoversAndShakers: React.FC<LorcanaMoversAndShakersProps> = (
         return value ? `${value > 0 ? '+' : ''}${value.toFixed(2)}%` : '0%';
     };
 
-    const renderCard = ({ item }: { item: {card: LorcanaCard, priceChange: number, foilPriceChange: number} }) => {
-        const { card, priceChange, foilPriceChange } = item;
+    const renderCard = ({ item }: { item: {card: LorcanaCard, priceChange: number, foilPriceChange: number, ownedQuantity: number} }) => {
+        const { card, priceChange, foilPriceChange, ownedQuantity } = item;
         const maxChange = Math.max(Math.abs(priceChange), Math.abs(foilPriceChange));
         const isPositive = 
             (Math.abs(priceChange) > Math.abs(foilPriceChange) && priceChange > 0) || 
@@ -97,7 +110,21 @@ export const LorcanaMoversAndShakers: React.FC<LorcanaMoversAndShakersProps> = (
                     <View style={styles.cardDetails}>
                         <Text style={styles.cardName} numberOfLines={2}>{card.Name}</Text>
                         <Text style={styles.cardSubDetails}>{card.Set_Name} • {card.Rarity}</Text>
-                        
+
+                        <View style={[
+                            styles.ownedBadge,
+                            ownedQuantity > 0 ? styles.ownedBadgeYes : styles.ownedBadgeNo
+                        ]}>
+                            <Text style={[
+                                styles.ownedBadgeText,
+                                ownedQuantity > 0 ? styles.ownedBadgeTextYes : styles.ownedBadgeTextNo
+                            ]}>
+                                {ownedQuantity > 0
+                                    ? `✓ Owned${ownedQuantity > 1 ? ` ×${ownedQuantity}` : ''}`
+                                    : 'Not owned'}
+                            </Text>
+                        </View>
+
                         <View style={styles.priceRow}>
                             <View style={styles.priceColumn}>
                                 <Text style={styles.priceLabel}>Normal</Text>
@@ -331,11 +358,37 @@ const useStyles = () => useThemedStyles((theme) => ({
         fontWeight: 'bold',
         color: theme.text,
         marginBottom: 4,
+        // Keep long names clear of the absolutely-positioned change pill
+        paddingRight: 70,
     } as TextStyle,
     cardSubDetails: {
         fontSize: 14,
         color: theme.textSecondary,
         marginBottom: 8,
+        paddingRight: 70,
+    } as TextStyle,
+    ownedBadge: {
+        alignSelf: 'flex-start',
+        paddingHorizontal: 8,
+        paddingVertical: 2,
+        borderRadius: 10,
+        marginBottom: 6,
+    } as ViewStyle,
+    ownedBadgeYes: {
+        backgroundColor: 'rgba(76, 175, 80, 0.15)',
+    } as ViewStyle,
+    ownedBadgeNo: {
+        backgroundColor: theme.borderLight,
+    } as ViewStyle,
+    ownedBadgeText: {
+        fontSize: 11,
+        fontWeight: '700',
+    } as TextStyle,
+    ownedBadgeTextYes: {
+        color: theme.success,
+    } as TextStyle,
+    ownedBadgeTextNo: {
+        color: theme.textSecondary,
     } as TextStyle,
     priceRow: {
         flexDirection: 'row',

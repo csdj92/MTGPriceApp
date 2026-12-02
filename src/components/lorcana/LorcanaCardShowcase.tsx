@@ -17,6 +17,7 @@ import { getImageSource } from '../../utils/imageUtils';
 import { formatLorcanaRarity, getLorcanaRarityColor } from '../../utils/formatters';
 import { Icon } from '../../utils/icons';
 import { useTheme } from '../../context/ThemeContext';
+import FoilShimmer, { shouldShimmer } from './FoilShimmer';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const SWIPE_THRESHOLD = SCREEN_WIDTH * 0.28;
@@ -320,6 +321,9 @@ const LorcanaCardShowcase: React.FC<LorcanaCardShowcaseProps> = ({
                             ]}
                             resizeMode={FastImage.resizeMode.contain}
                         />
+                        {card.collected && shouldShimmer(card, priceData) && (
+                            <FoilShimmer borderRadius={16} duration={2800} />
+                        )}
                     </TouchableOpacity>
 
                     {/* "Not collected" badge */}

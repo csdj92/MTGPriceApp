@@ -4,14 +4,24 @@ import {
     FlatList,
     StyleSheet,
     Text,
+    TouchableOpacity,
     View,
 } from 'react-native';
 import FastImage from '@d11/react-native-fast-image';
 import { useFocusEffect } from '@react-navigation/native';
 import { useTheme } from '../../context/ThemeContext';
 import type { Theme } from '../../context/ThemeContext';
-import { getTopExpensiveOwnedCards } from '../../services/LorcanaService';
-import type { PartialLorcanaCardWithPrice } from '../../types/lorcana';
+import {
+    getLorcanaCardWithPrice,
+    getLorcanaCollectionValueHistory,
+    getTopExpensiveOwnedCards,
+} from '../../services/LorcanaService';
+import type { CollectionValuePoint } from '../../services/LorcanaService';
+import PortfolioValueChart from '../../components/lorcana/PortfolioValueChart';
+import { priceService } from '../../services/PriceService';
+import type { PriceLookupCard } from '../../services/PriceService';
+import LorcanaCardModal from '../../components/lorcana/LorcanaCardModal';
+import type { LorcanaCardWithPrice, PartialLorcanaCardWithPrice } from '../../types/lorcana';
 import { getImageSource } from '../../utils/imageUtils';
 
 const INK_COLOR_MAP: Record<string, string> = {
@@ -28,31 +38,109 @@ const inkColor = (color: string | undefined): string =>
 
 const RANK_COLORS = ['#FFD700', '#C0C0C0', '#CD7F32'];
 
+const getPrice = (card: PartialLorcanaCardWithPrice): number => {
+    const usd = card.prices?.usd ?? card.price_usd;
+    const usdFoil = card.prices?.usd_foil ?? card.price_usd_foil;
+    return parseFloat((usd ?? usdFoil ?? '0') as string) || 0;
+};
+
+const toPriceLookup = (card: PartialLorcanaCardWithPrice): PriceLookupCard => ({
+    Name: card.Name ?? card.name ?? '',
+    Unique_ID: card.Unique_ID,
+    Set_Num: card.Set_Num,
+    Card_Num: card.Card_Num,
+    Rarity: card.Rarity,
+});
+
 const TopCardsScreen: React.FC = () => {
     const { theme } = useTheme();
     const styles = useMemo(() => createStyles(theme), [theme]);
     const [cards, setCards] = useState<PartialLorcanaCardWithPrice[]>([]);
     const [loading, setLoading] = useState(true);
+    const [refreshingPrices, setRefreshingPrices] = useState(false);
+    const [selectedCard, setSelectedCard] = useState<LorcanaCardWithPrice | null>(null);
+    const [valueHistory, setValueHistory] = useState<CollectionValuePoint[]>([]);
+    const [historyLoading, setHistoryLoading] = useState(true);
 
     useFocusEffect(
         useCallback(() => {
             let active = true;
-            setLoading(true);
-            getTopExpensiveOwnedCards(10).then(data => {
-                if (active) {
-                    setCards(data);
-                    setLoading(false);
-                }
-            });
+
+            const load = async () => {
+                setLoading(true);
+                setHistoryLoading(true);
+                const [data, history] = await Promise.all([
+                    getTopExpensiveOwnedCards(10),
+                    getLorcanaCollectionValueHistory(30),
+                ]);
+                if (!active) return;
+                setCards(data);
+                setValueHistory(history);
+                setLoading(false);
+                setHistoryLoading(false);
+
+                if (data.length === 0) return;
+
+                // Refresh prices in the background (cached lookups resolve
+                // locally; stale ones hit the API and persist to the db).
+                setRefreshingPrices(true);
+                const refreshed = await Promise.all(
+                    data.map(async card => {
+                        try {
+                            const price = await priceService.getCardPrice(toPriceLookup(card));
+                            return {
+                                ...card,
+                                prices: {
+                                    usd: price.usd ?? card.prices?.usd ?? null,
+                                    usd_foil: price.usd_foil ?? card.prices?.usd_foil ?? null,
+                                    tcgplayer_id: price.tcgplayer_id ?? null,
+                                },
+                            };
+                        } catch {
+                            return card;
+                        }
+                    })
+                );
+                if (!active) return;
+                refreshed.sort((a, b) => getPrice(b) - getPrice(a));
+                setCards(refreshed);
+                setRefreshingPrices(false);
+
+                // Fresh prices were persisted to the history table — rebuild the chart
+                const updatedHistory = await getLorcanaCollectionValueHistory(30);
+                if (active) setValueHistory(updatedHistory);
+            };
+
+            load();
             return () => { active = false; };
         }, [])
     );
 
-    const getPrice = (card: PartialLorcanaCardWithPrice): number => {
-        const usd = card.prices?.usd ?? card.price_usd;
-        const usdFoil = card.prices?.usd_foil ?? card.price_usd_foil;
-        return parseFloat((usd ?? usdFoil ?? '0') as string) || 0;
-    };
+    const handleCardPress = useCallback(async (card: PartialLorcanaCardWithPrice) => {
+        // Show what we have immediately, then hydrate full card details from
+        // the db (same flow the set grid uses for its detail modal).
+        setSelectedCard({ ...(card as LorcanaCardWithPrice), collected: true });
+
+        if (!card.Unique_ID) return;
+        try {
+            const hydrated = await getLorcanaCardWithPrice(card.Unique_ID);
+            if (!hydrated) return;
+            setSelectedCard(current => {
+                if (!current || current.Unique_ID !== card.Unique_ID) return current;
+                return {
+                    ...hydrated,
+                    collected: true,
+                    quantity_normal: card.quantity_normal ?? hydrated.quantity_normal,
+                    quantity_foil: card.quantity_foil ?? hydrated.quantity_foil,
+                    prices: card.prices ?? hydrated.prices,
+                };
+            });
+        } catch (error) {
+            console.log('[TopCardsScreen] Failed to hydrate card detail:', error);
+        }
+    }, []);
+
+    const closeModal = useCallback(() => setSelectedCard(null), []);
 
     const renderItem = ({ item, index }: { item: PartialLorcanaCardWithPrice; index: number }) => {
         const price = getPrice(item);
@@ -60,7 +148,11 @@ const TopCardsScreen: React.FC = () => {
         const imageSource = getImageSource(item.Image ?? item.image);
 
         return (
-            <View style={styles.row}>
+            <TouchableOpacity
+                style={styles.row}
+                onPress={() => handleCardPress(item)}
+                activeOpacity={0.7}
+            >
                 <Text style={[styles.rank, { color: rankColor }]}>#{index + 1}</Text>
                 {imageSource ? (
                     <FastImage
@@ -89,7 +181,7 @@ const TopCardsScreen: React.FC = () => {
                     </View>
                 </View>
                 <Text style={styles.price}>${price.toFixed(2)}</Text>
-            </View>
+            </TouchableOpacity>
         );
     };
 
@@ -111,15 +203,35 @@ const TopCardsScreen: React.FC = () => {
     }
 
     return (
-        <FlatList
-            data={cards}
-            keyExtractor={(_, i) => String(i)}
-            renderItem={renderItem}
-            contentContainerStyle={styles.list}
-            ListHeaderComponent={
-                <Text style={styles.header}>Top 10 Most Valuable Cards</Text>
-            }
-        />
+        <>
+            <FlatList
+                data={cards}
+                keyExtractor={(item, i) => item.Unique_ID ?? String(i)}
+                renderItem={renderItem}
+                contentContainerStyle={styles.list}
+                ListHeaderComponent={
+                    <>
+                        <PortfolioValueChart points={valueHistory} loading={historyLoading} />
+                        <View style={styles.headerRow}>
+                            <Text style={styles.header}>Top 10 Most Valuable Cards</Text>
+                            {refreshingPrices && (
+                                <View style={styles.refreshIndicator}>
+                                    <ActivityIndicator size="small" color={theme.primary} />
+                                    <Text style={styles.refreshText}>Updating prices…</Text>
+                                </View>
+                            )}
+                        </View>
+                    </>
+                }
+            />
+            <LorcanaCardModal
+                card={selectedCard}
+                visible={!!selectedCard}
+                onClose={closeModal}
+                onDelete={closeModal}
+                priceData={selectedCard?.prices}
+            />
+        </>
     );
 };
 
@@ -128,6 +240,13 @@ const createStyles = (theme: Theme) =>
         list: {
             padding: 12,
             backgroundColor: theme.background,
+            flexGrow: 1,
+        },
+        headerRow: {
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            marginBottom: 12,
         },
         header: {
             fontSize: 16,
@@ -135,7 +254,15 @@ const createStyles = (theme: Theme) =>
             color: theme.textSecondary,
             textTransform: 'uppercase',
             letterSpacing: 0.5,
-            marginBottom: 12,
+        },
+        refreshIndicator: {
+            flexDirection: 'row',
+            alignItems: 'center',
+        },
+        refreshText: {
+            fontSize: 12,
+            color: theme.textSecondary,
+            marginLeft: 6,
         },
         row: {
             flexDirection: 'row',

@@ -100,7 +100,9 @@ export const useLorcanaScanHistory = (): UseLorcanaScanHistoryReturn => {
             usdFoil: card.price_usd_foil ?? null,
           },
           scannedAt: Date.now(),
-          card: vm,
+          // Store the DB-shaped card: consumers read DB fields off .card
+          // (e.g. UnifiedScannedList uses card.Color / card.Rarity).
+          card,
           normalCount: isFoil ? 0 : 1,
           foilCount: isFoil ? 1 : 0,
           isFoil,

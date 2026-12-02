@@ -5,6 +5,7 @@ apply plugin: "com.facebook.react"
 def bundledLorcanaDbSource = rootProject.file("../prebuilt/lorcana.db")
 def bundledLorcanaDbAssetsDir = file("$projectDir/src/main/assets/www")
 def bundledLorcanaDbAsset = file("$bundledLorcanaDbAssetsDir/lorcana.db")
+def bundledLorcanaDbVersionAsset = file("$bundledLorcanaDbAssetsDir/lorcana.db.version")
 
 // React Native Config
 react {
@@ -51,6 +52,10 @@ android {
             signingConfig signingConfigs.debug
         }
         release {
+            // TODO: Release builds are currently signed with the shared Android
+            // debug keystore and cannot be published. Generate a real upload
+            // keystore, add a signingConfigs.release block (with credentials
+            // kept out of git), and point this at it before shipping.
             signingConfig signingConfigs.debug
             minifyEnabled false
             proguardFiles getDefaultProguardFile("proguard-android.txt"), "proguard-rules.pro"
@@ -77,7 +82,11 @@ tasks.register("stageBundledLorcanaDb") {
     inputs.property("bundledLorcanaDbPresent", bundledLorcanaDbSource.exists())
     inputs.property("bundledLorcanaDbLastModified", bundledLorcanaDbSource.exists() ? bundledLorcanaDbSource.lastModified() : 0L)
     inputs.property("bundledLorcanaDbSize", bundledLorcanaDbSource.exists() ? bundledLorcanaDbSource.length() : 0L)
-    outputs.file(bundledLorcanaDbAsset)
+    // Outputs are only produced when the prebuilt DB exists; declare them
+    // conditionally so up-to-date checking stays consistent in both branches.
+    if (bundledLorcanaDbSource.exists()) {
+        outputs.files(bundledLorcanaDbAsset, bundledLorcanaDbVersionAsset)
+    }
 
     doLast {
         bundledLorcanaDbAssetsDir.mkdirs()
@@ -88,12 +97,16 @@ tasks.register("stageBundledLorcanaDb") {
                 into bundledLorcanaDbAssetsDir
                 rename { "lorcana.db" }
             }
+            // The app reads this at startup to detect when a newer bundled DB
+            // should replace the on-device copy (see DatabaseInitializer).
+            bundledLorcanaDbVersionAsset.text = "${bundledLorcanaDbSource.length()}-${bundledLorcanaDbSource.lastModified()}"
             println("[stageBundledLorcanaDb] Packaged ${bundledLorcanaDbSource} into ${bundledLorcanaDbAsset}")
             return
         }
 
-        if (bundledLorcanaDbAsset.exists()) {
+        if (bundledLorcanaDbAsset.exists() || bundledLorcanaDbVersionAsset.exists()) {
             bundledLorcanaDbAsset.delete()
+            bundledLorcanaDbVersionAsset.delete()
             println("[stageBundledLorcanaDb] Removed stale bundled asset because ${bundledLorcanaDbSource} was not found")
             return
         }
@@ -134,8 +147,6 @@ dependencies {
     } else {
         implementation "io.github.react-native-community:jsc-android:2026004.+"
     }
-
-    implementation(project(':react-native-vector-icons'))
 }
 
 project.ext.vectoricons = [

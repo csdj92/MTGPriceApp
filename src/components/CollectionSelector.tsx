@@ -40,18 +40,13 @@ const CollectionSelector: React.FC<CollectionSelectorProps> = ({
     const [newCollectionName, setNewCollectionName] = useState('');
     const [showCreateForm, setShowCreateForm] = useState(false);
 
-    // Load collections on component mount
-    useEffect(() => {
-        loadCollections();
-    }, []);
-
-    // Separate effect to update UI when modal becomes visible
+    // Load collections when the modal is shown (not eagerly while hidden)
     useEffect(() => {
         if (visible && collections.length === 0 && !isLoading) {
-            // Only reload if we don't have collections and aren't already loading
             loadCollections();
         }
-    }, [visible, collections.length, isLoading]);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [visible]);
 
     const loadCollections = async (forceRefresh = false) => {
         // Don't show loading indicator if we have cached data

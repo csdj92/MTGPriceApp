@@ -1,9 +1,10 @@
 import React, { useMemo } from 'react';
 import { createMaterialTopTabNavigator } from '@react-navigation/material-top-tabs';
 import { View, StyleSheet } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import SetCompletionScreen from './SetCompletionScreen';
-import CollectionsTab from './CollectionsTab';
 import TopCardsScreen from './TopCardsScreen';
+import MoversScreen from './MoversScreen';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../../navigation/AppNavigator';
 import { useTheme } from '../../context/ThemeContext';
@@ -15,14 +16,22 @@ type CollectionScreenProps = {
     navigation: NativeStackNavigationProp<RootStackParamList, 'Collection'>;
 };
 
-const CollectionScreen: React.FC<CollectionScreenProps> = () => {   
+const CollectionScreen: React.FC<CollectionScreenProps> = () => {
     const { theme } = useTheme();
     const styles = useMemo(() => createStyles(theme), [theme]);
+    const insets = useSafeAreaInsets();
 
     return (
         <View style={styles.container}>
+            {/* Status bar spacer — the navigator header is hidden on this tab */}
+            <View style={{ height: insets.top, backgroundColor: theme.surface }} />
             <Tab.Navigator
                 screenOptions={{
+                    tabBarLabelStyle: {
+                        fontSize: 12,
+                        fontWeight: '600',
+                        textTransform: 'none',
+                    },
                     tabBarStyle: {
                         backgroundColor: theme.surface,
                     },
@@ -37,14 +46,7 @@ const CollectionScreen: React.FC<CollectionScreenProps> = () => {
                     name="SetCompletion" 
                     component={SetCompletionScreen}
                     options={{
-                        tabBarLabel: 'Set Completion'
-                    }}
-                />
-                <Tab.Screen
-                    name="Collections"
-                    component={CollectionsTab}
-                    options={{
-                        tabBarLabel: 'Collections'
+                        tabBarLabel: 'Sets'
                     }}
                 />
                 <Tab.Screen
@@ -52,6 +54,13 @@ const CollectionScreen: React.FC<CollectionScreenProps> = () => {
                     component={TopCardsScreen}
                     options={{
                         tabBarLabel: 'Top 10'
+                    }}
+                />
+                <Tab.Screen
+                    name="Movers"
+                    component={MoversScreen}
+                    options={{
+                        tabBarLabel: 'Movers'
                     }}
                 />
             </Tab.Navigator>

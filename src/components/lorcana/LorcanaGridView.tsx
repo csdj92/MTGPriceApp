@@ -7,6 +7,7 @@ import type { LorcanaCardWithPrice } from '../../types/lorcana';
 import LorcanaCard from './LorcanaCard';
 import LorcanaCardModal from './LorcanaCardModal';
 import LorcanaCardShowcase from './LorcanaCardShowcase';
+import LorcanaBinderView from './LorcanaBinderView';
 import LorcanaVersionModal from './LorcanaVersionModal';
 import LorcanaFilters from './LorcanaFilters';
 import QuickQuantityModal from './QuickQuantityModal';
@@ -26,6 +27,10 @@ import useThemedStyles from '../../hooks/useThemedStyles';
 import type { Theme } from '../../context/ThemeContext';
 
 const Icon = MaterialCommunityIcons as any;
+
+// Stable default so an omitted prop doesn't allocate a new Set every render
+// (the Set identity feeds renderCard's dependency array).
+const EMPTY_SET = new Set<string>();
 
 interface LorcanaGridViewProps {
     cards: LorcanaCardWithPrice[];
@@ -49,7 +54,7 @@ const LorcanaGridView: React.FC<LorcanaGridViewProps> = ({
     onExportCollection,
     cardCount,
     totalValue,
-    newToCollectionCards = new Set<string>(),
+    newToCollectionCards = EMPTY_SET,
     collectionId
 }) => {
     const { theme } = useTheme();
@@ -57,7 +62,7 @@ const LorcanaGridView: React.FC<LorcanaGridViewProps> = ({
     const navigation = useNavigation();
 
     const [showFilters, setShowFilters] = useState(false);
-    const [viewMode, setViewMode] = useState<'grid' | 'showcase'>('grid');
+    const [viewMode, setViewMode] = useState<'grid' | 'showcase' | 'binder'>('grid');
     const [showcaseIndex, setShowcaseIndex] = useState(0);
 
     // Keep refs so the header button callbacks always see current state
@@ -124,16 +129,23 @@ const LorcanaGridView: React.FC<LorcanaGridViewProps> = ({
                             viewModeRef.current === 'showcase' && { backgroundColor: theme.primary + '22' },
                         ]}
                         onPress={() => {
-                            const next = viewModeRef.current === 'grid' ? 'showcase' : 'grid';
+                            // Cycle grid → showcase → binder → grid
+                            const next =
+                                viewModeRef.current === 'grid' ? 'showcase' :
+                                viewModeRef.current === 'showcase' ? 'binder' : 'grid';
                             setViewMode(next);
-                            if (next === 'showcase') setShowFilters(false);
+                            if (next !== 'grid') setShowFilters(false);
                         }}
                         activeOpacity={0.7}
                     >
                         <Icon
-                            name={viewModeRef.current === 'showcase' ? 'view-grid' : 'card-text-outline'}
+                            name={
+                                viewModeRef.current === 'grid' ? 'card-text-outline' :
+                                viewModeRef.current === 'showcase' ? 'book-open-page-variant' :
+                                'view-grid'
+                            }
                             size={22}
-                            color={viewModeRef.current === 'showcase' ? theme.primary : theme.text}
+                            color={viewModeRef.current !== 'grid' ? theme.primary : theme.text}
                         />
                     </TouchableOpacity>
 
@@ -197,6 +209,36 @@ const LorcanaGridView: React.FC<LorcanaGridViewProps> = ({
         }
     }, [isSelectionMode, collectionId, toggleCardSelection, openQuickQuantity, enterSelectionMode]);
 
+    const handleBinderQuickAdd = useCallback(async (card: LorcanaCardWithPrice) => {
+        const success = await addToCollection(card);
+        if (success) refreshCollectionStatus(cards);
+    }, [addToCollection, refreshCollectionStatus, cards]);
+
+    const handleBinderLongPress = useCallback((card: LorcanaCardWithPrice) => {
+        if (isSelectionMode) {
+            toggleCardSelection(card.Unique_ID);
+            return;
+        }
+        if (card.collected) {
+            Alert.alert(card.Name, 'Choose an action', [
+                { text: 'Adjust Quantity', onPress: () => openQuickQuantity(card) },
+                { text: 'Select Multiple Cards', onPress: () => enterSelectionMode(card.Unique_ID) },
+                {
+                    text: 'Remove from Collection',
+                    style: 'destructive',
+                    onPress: () => onDeleteCard(card),
+                },
+                { text: 'Cancel', style: 'cancel' },
+            ]);
+        } else {
+            Alert.alert(card.Name, 'Choose an action', [
+                { text: 'Add to Collection', onPress: () => handleBinderQuickAdd(card) },
+                { text: 'Select Multiple Cards', onPress: () => enterSelectionMode(card.Unique_ID) },
+                { text: 'Cancel', style: 'cancel' },
+            ]);
+        }
+    }, [isSelectionMode, toggleCardSelection, enterSelectionMode, openQuickQuantity, onDeleteCard, handleBinderQuickAdd]);
+
     const handleBulkBuyList = useCallback(() => {
         const selectedCards = filteredAndSortedCards.filter(c => selectedCardIds.has(c.Unique_ID));
         selectedCards.forEach(card => {
@@ -220,8 +262,8 @@ const LorcanaGridView: React.FC<LorcanaGridViewProps> = ({
             card={item}
             priceData={priceCache[item.Unique_ID || item.Name]}
             isPriceLoading={!!priceLoading[item.Unique_ID || item.Name]}
-            onPress={() => handleCardPress(item)}
-            onLongPress={() => handleCardLongPress(item)}
+            onPress={handleCardPress}
+            onLongPress={handleCardLongPress}
             isNew={newToCollectionCards.has(item.Unique_ID)}
             isSelected={selectedCardIds.has(item.Unique_ID)}
             showSelectionIndicator={isSelectionMode}
@@ -270,7 +312,16 @@ const LorcanaGridView: React.FC<LorcanaGridViewProps> = ({
                 />
             )}
 
-            {viewMode === 'showcase' ? (
+            {viewMode === 'binder' ? (
+                <LorcanaBinderView
+                    cards={cards}
+                    onCardPress={handleCardPress}
+                    onCardLongPress={handleBinderLongPress}
+                    onQuickAdd={handleBinderQuickAdd}
+                    isSelectionMode={isSelectionMode}
+                    selectedCardIds={selectedCardIds}
+                />
+            ) : viewMode === 'showcase' ? (
                 <LorcanaCardShowcase
                     cards={filteredAndSortedCards}
                     initialIndex={showcaseIndex}

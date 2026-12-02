@@ -34,7 +34,7 @@ import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.TextRecognizer
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import java.io.ByteArrayOutputStream
-import java.util.concurrent.Executor
+import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import kotlin.math.abs
 import kotlin.math.max
@@ -92,14 +92,15 @@ class LiveOcr(reactContext: ReactApplicationContext) : ReactContextBaseJavaModul
     private var cameraProvider: ProcessCameraProvider? = null
     private var camera: Camera? = null
     private var previewView: PreviewView? = null
-    private var previewSizeReported = false
+    // Written on the UI thread (stopCamera/bind) and read on the analyzer thread.
+    @Volatile private var previewSizeReported = false
 
     private var isSessionActive = false
     @Volatile private var processingImage = false
     private var lastDetectedName: String? = null
 
     // Use a single-threaded executor for OCR tasks
-    private val executor: Executor = Executors.newSingleThreadExecutor()
+    private val executor: ExecutorService = Executors.newSingleThreadExecutor()
 
     private val textRecognizer: TextRecognizer by lazy {
         TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
@@ -142,6 +143,7 @@ class LiveOcr(reactContext: ReactApplicationContext) : ReactContextBaseJavaModul
     override fun onCatalystInstanceDestroy() {
         stopCamera()
         textRecognizer.close()
+        executor.shutdown()
         super.onCatalystInstanceDestroy()
     }
 
@@ -273,6 +275,12 @@ class LiveOcr(reactContext: ReactApplicationContext) : ReactContextBaseJavaModul
         val cameraProviderFuture = ProcessCameraProvider.getInstance(reactApplicationContext)
         cameraProviderFuture.addListener(Runnable {
             try {
+                // The session may have been stopped while the provider resolved
+                // asynchronously — binding now would reactivate a stopped camera.
+                if (!isSessionActive || previewView == null) {
+                    Log.d(TAG, "Session ended before camera provider resolved; skipping bind")
+                    return@Runnable
+                }
                 val provider = cameraProviderFuture.get()
                 cameraProvider = provider
 
@@ -281,7 +289,10 @@ class LiveOcr(reactContext: ReactApplicationContext) : ReactContextBaseJavaModul
                 val preview = Preview.Builder().build()
 
                 val imageAnalysis = ImageAnalysis.Builder()
-                    .setTargetResolution(Size(1920, 1920))
+                    // 1280 is ample for ML Kit text recognition on a card's name
+                    // band and roughly halves per-frame allocation/encode cost
+                    // versus the previous 1920x1920.
+                    .setTargetResolution(Size(1280, 1280))
                     .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                     .build()
 
@@ -1120,17 +1131,30 @@ class LiveOcr(reactContext: ReactApplicationContext) : ReactContextBaseJavaModul
         val yuvImage = YuvImage(nv21, ImageFormat.NV21, image.width, image.height, null)
         val out = ByteArrayOutputStream()
         val cropRect = Rect(left, top, left + width, top + height)
-        yuvImage.compressToJpeg(cropRect, 95, out)
-        val raw = BitmapFactory.decodeByteArray(out.toByteArray(), 0, out.size())
+        // Quality 80 is plenty for OCR and noticeably cheaper to encode than 95.
+        yuvImage.compressToJpeg(cropRect, 80, out)
+        val decodeOptions = BitmapFactory.Options().apply {
+            inMutable = true
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
+        val raw = BitmapFactory.decodeByteArray(out.toByteArray(), 0, out.size(), decodeOptions)
         return enhanceBitmap(raw)
     }
 
     /**
      * Apply a mild contrast boost to help ML Kit distinguish card text from the background.
+     * Reuses the decoded bitmap as the ColorMatrix target instead of allocating a
+     * second full-frame bitmap per analyzed frame.
      */
     private fun enhanceBitmap(source: Bitmap): Bitmap {
-        val output = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(output)
+        val target = if (source.isMutable && source.config == Bitmap.Config.ARGB_8888) {
+            source
+        } else {
+            val copy = source.copy(Bitmap.Config.ARGB_8888, true)
+            source.recycle()
+            copy
+        }
+        val canvas = Canvas(target)
         val paint = Paint()
         val scale = 1.25f
         val offset = -30f
@@ -1141,9 +1165,8 @@ class LiveOcr(reactContext: ReactApplicationContext) : ReactContextBaseJavaModul
             0f,    0f,    0f,    1f, 0f
         ))
         paint.colorFilter = ColorMatrixColorFilter(cm)
-        canvas.drawBitmap(source, 0f, 0f, paint)
-        source.recycle()
-        return output
+        canvas.drawBitmap(target, 0f, 0f, paint)
+        return target
     }
 
     @ReactMethod

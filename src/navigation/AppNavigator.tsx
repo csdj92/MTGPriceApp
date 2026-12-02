@@ -7,14 +7,13 @@ import { useTheme } from '../context/ThemeContext';
 import CollectionScreen from '../screens/collection/CollectionScreen';
 import SearchScreen from '../screens/search/SearchScreen';
 import SettingsScreen from '../screens/settings/SettingsScreen';
-import PriceLookupScreen from '../screens/price/PriceLookupScreen.refactored';
+import PriceLookupScreen from '../screens/price/PriceLookupScreen';
 import CollectionDetailsScreen from '../screens/collection/CollectionDetailsScreen';
 import SetCompletionScreen from '../screens/collection/SetCompletionScreen';
 import LorcanaCardDetailsScreen from '../screens/LorcanaCardDetailsScreen';
-import DeckListScreen from '../screens/deck/DeckListScreen';
 import DeckDetailScreen from '../screens/deck/DeckDetailScreen';
 import WatchlistScreen from '../screens/watchlist/WatchlistScreen';
-import LoreTrackerScreen from '../screens/game/LoreTrackerScreen';
+import PlayScreen from '../screens/play/PlayScreen';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 const Icon = MaterialCommunityIcons as any; // Temporary type assertion
 import type { PartialLorcanaCardWithPrice } from '../types/lorcana';
@@ -37,8 +36,7 @@ export type RootStackParamList = {
 export type MainTabParamList = {
     Collection: undefined;
     Search: undefined;
-    Decks: undefined;
-    Game: undefined;
+    Play: undefined;
     Settings: undefined;
     PriceLookup: undefined;
 };
@@ -50,8 +48,7 @@ const getTabIconName = (routeName: string): string => {
     const icons: Record<string, string> = {
         Collection: 'cards',
         Search: 'card-search',
-        Decks: 'cards-variant',
-        Game: 'sword-cross',
+        Play: 'cards-variant',
         Settings: 'cog',
         PriceLookup: 'cash-multiple',
     };
@@ -60,7 +57,7 @@ const getTabIconName = (routeName: string): string => {
 
 const MainTabs = () => {
     const { theme } = useTheme();
-    
+
     return (
         <Tab.Navigator
             screenOptions={({ route }) => ({
@@ -77,17 +74,23 @@ const MainTabs = () => {
                     backgroundColor: theme.surface,
                 },
                 headerTintColor: theme.text,
+                // Compact header — the bottom tab bar already says where you are
+                headerTitleStyle: {
+                    fontSize: 17,
+                    fontWeight: '600',
+                },
+                headerTitleAlign: 'center',
                 tabBarLabelStyle: {
                     fontSize: 12,
                 },
             })}
         >
-            <Tab.Screen name="Collection" component={CollectionScreen} />
+            {/* Tabs with their own top tab bars don't need a navigator header */}
+            <Tab.Screen name="Collection" component={CollectionScreen} options={{ headerShown: false }} />
             <Tab.Screen name="Search" component={SearchScreen} />
-            <Tab.Screen name="Decks" component={DeckListScreen} />
-            <Tab.Screen name="Game" component={LoreTrackerScreen} />
+            <Tab.Screen name="Play" component={PlayScreen} options={{ headerShown: false }} />
             <Tab.Screen name="Settings" component={SettingsScreen} />
-            <Tab.Screen name="PriceLookup" component={PriceLookupScreen} />
+            <Tab.Screen name="PriceLookup" component={PriceLookupScreen} options={{ title: 'Price Lookup' }} />
         </Tab.Navigator>
     );
 };

@@ -20,8 +20,8 @@ class OcrPackage : ReactPackage {
             ocrModule = LiveOcr(reactContext)
         }
         return listOf(
-            LiveOcrPreviewManager().apply { 
-                setPreviewModules(ocrModule, ocrModule)
+            LiveOcrPreviewManager().apply {
+                setPreviewModule(ocrModule)
             }
         )
     }

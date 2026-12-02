@@ -173,6 +173,19 @@ const getLocalCardCountsBySet = async (dbConnection?: SQLiteDatabase): Promise<M
     return counts;
 };
 
+// Runs the set_code backfill at most once per app session; concurrent and
+// subsequent callers share the same promise.
+let setCodeBackfillPromise: Promise<void> | null = null;
+const backfillLorcanaCollectionSetCodesOnce = (dbConnection?: SQLiteDatabase): Promise<void> => {
+    if (!setCodeBackfillPromise) {
+        setCodeBackfillPromise = backfillLorcanaCollectionSetCodes(dbConnection).catch(error => {
+            setCodeBackfillPromise = null;
+            throw error;
+        });
+    }
+    return setCodeBackfillPromise;
+};
+
 const backfillLorcanaCollectionSetCodes = async (dbConnection?: SQLiteDatabase): Promise<void> => {
     const db = dbConnection ?? await getDB();
 
@@ -501,84 +514,12 @@ const verifyAndRepairDatabase = async () => {
     }
 };
 
+// The Lorcana schema is owned by DatabaseInitializer.createLorcanaTables —
+// do not add CREATE TABLE statements here; conflicting definitions of the same
+// table silently no-op under CREATE TABLE IF NOT EXISTS.
 const ensureTablesCreated = async () => {
-    console.log('[LorcanaService] Starting ensureTablesCreated...');
-    try {
-        const db = await getDB();
-
-        // Create lorcana_collections table
-        await db.executeSql(`
-            CREATE TABLE IF NOT EXISTS lorcana_collections (
-                id TEXT PRIMARY KEY NOT NULL,
-                name TEXT NOT NULL,
-                description TEXT,
-                created_at TEXT NOT NULL,
-                updated_at TEXT NOT NULL,
-                total_value REAL DEFAULT 0,
-                card_count INTEGER DEFAULT 0,
-                set_code TEXT,
-                set_number INTEGER
-            );
-        `);
-
-        // Add set_number column if it was missing in an existing DB
-        const [colInfo] = await db.executeSql('PRAGMA table_info(lorcana_collections)');
-        const colNames = new Set<string>();
-        for (let i = 0; i < colInfo.rows.length; i++) {
-            colNames.add(colInfo.rows.item(i).name);
-        }
-        if (!colNames.has('set_code')) {
-            await db.executeSql('ALTER TABLE lorcana_collections ADD COLUMN set_code TEXT');
-        }
-        if (!colNames.has('set_number')) {
-            await db.executeSql('ALTER TABLE lorcana_collections ADD COLUMN set_number INTEGER');
-        }
-        await db.executeSql('CREATE INDEX IF NOT EXISTS idx_lorcana_collections_set_code ON lorcana_collections(set_code)');
-
-        console.log('[LorcanaService] Ensured lorcana_collections table exists with set_code and set_number columns.');
-
-        // Create lorcana_collection_cards table (new schema with quantity columns)
-        await db.executeSql(`
-            CREATE TABLE IF NOT EXISTS lorcana_collection_cards (
-                collection_id TEXT NOT NULL,
-                card_id TEXT NOT NULL,
-                quantity_normal INTEGER DEFAULT 0,
-                quantity_foil INTEGER DEFAULT 0,
-                added_at TEXT NOT NULL,
-                PRIMARY KEY (collection_id, card_id),
-                FOREIGN KEY (collection_id) REFERENCES lorcana_collections(id) ON DELETE CASCADE,
-                FOREIGN KEY (card_id) REFERENCES lorcana_cards(Unique_ID) ON DELETE CASCADE
-            );
-        `);
-
-        // If the table existed but lacked the new quantity columns, add them.
-        const [columnsInfo] = await db.executeSql('PRAGMA table_info(lorcana_collection_cards)');
-        const existingCols = new Set<string>();
-        for (let i = 0; i < columnsInfo.rows.length; i++) {
-            existingCols.add(columnsInfo.rows.item(i).name);
-        }
-
-        if (!existingCols.has('quantity_normal')) {
-            await db.executeSql('ALTER TABLE lorcana_collection_cards ADD COLUMN quantity_normal INTEGER DEFAULT 0');
-        }
-        if (!existingCols.has('quantity_foil')) {
-            await db.executeSql('ALTER TABLE lorcana_collection_cards ADD COLUMN quantity_foil INTEGER DEFAULT 0');
-        }
-
-        console.log('[LorcanaService] Ensured lorcana_collection_cards table exists with quantity columns.');
-
-        return true;
-    } catch (error) {
-        console.error('[LorcanaService] Error in ensureTablesCreated:', error);
-        if (error instanceof Error) {
-            console.error('[LorcanaService] Error details:', {
-                message: error.message,
-                stack: error.stack,
-                name: error.name
-            });
-        }
-        throw error;
-    }
+    await DatabaseInitializer.initializeAllDatabases();
+    return true;
 };
 
 const getSetNumberFromIdentifier = (setIdentifier?: string | number | null): number | null => {
@@ -594,11 +535,7 @@ const mapLorcastSetCodeToSetId = (setCode: string): string | null => {
 };
 
 const ensureDatabaseReady = async (): Promise<void> => {
-    // Use DatabaseInitializer to ensure database is initialized
     await DatabaseInitializer.initializeAllDatabases();
-
-    // Ensure core Lorcana tables are created, in case DatabaseInitializer skipped them
-    await ensureTablesCreated();
 };
 
 const populateInitialData = async (
@@ -1289,9 +1226,11 @@ export const getOrCreateLorcanaSetCollection = async (setId: string, setName: st
 
         const db = await getDB();
 
-        // Ensure tables exist
+        // Ensure tables exist (cheap: shares DatabaseInitializer's init promise).
+        // The set_code backfill runs at most once per session — it scans every
+        // collection and is far too heavy to repeat on every card add.
         await ensureTablesCreated();
-        await backfillLorcanaCollectionSetCodes(db);
+        await backfillLorcanaCollectionSetCodesOnce(db);
 
         // Try to find existing collection
         const normalizedSetCode = getNormalizedSetCode(setId);
@@ -1866,72 +1805,9 @@ export const clearAllLorcanaCards = async (): Promise<{ cleared: number }> => {
 };
 
 export const ensureLorcanaInitialized = async () => {
-    try {
-        console.log('[LorcanaService] Checking if Lorcana database is initialized...');
-
-        const db = await getDB();
-
-        // Check if tables exist by trying to query them
-        try {
-            await db.executeSql('SELECT 1 FROM lorcana_cards LIMIT 1');
-            console.log('[LorcanaService] Lorcana tables already exist');
-            return;
-        } catch (error) {
-            console.log('[LorcanaService] Lorcana tables do not exist, creating them...');
-        }
-
-        // Create tables if they don't exist
-        await db.executeSql(`CREATE TABLE IF NOT EXISTS lorcana_cards (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            Artist TEXT, Body_Text TEXT, Card_Num INTEGER, Classifications TEXT,
-            Color TEXT, Cost INTEGER, Date_Added TEXT, Date_Modified TEXT,
-            Flavor_Text TEXT, Franchise TEXT, Image TEXT, Inkable INTEGER,
-            Lore INTEGER, Name TEXT, Rarity TEXT, Set_ID TEXT, Set_Name TEXT,
-            Set_Num INTEGER, Strength INTEGER, Type TEXT, Unique_ID TEXT UNIQUE,
-            Willpower INTEGER, price_usd TEXT, price_usd_foil TEXT,
-            last_updated TEXT, collected INTEGER DEFAULT 0
-        );`);
-
-        await db.executeSql(`CREATE TABLE IF NOT EXISTS lorcana_collections (
-            id TEXT PRIMARY KEY NOT NULL,
-            name TEXT NOT NULL,
-            description TEXT,
-            created_at TEXT NOT NULL,
-            updated_at TEXT NOT NULL,
-            total_value REAL DEFAULT 0,
-            card_count INTEGER DEFAULT 0,
-            set_code TEXT,
-            set_number INTEGER
-        );`);
-
-        await db.executeSql(`CREATE TABLE IF NOT EXISTS lorcana_collection_cards (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            collection_id TEXT NOT NULL,
-            card_id TEXT NOT NULL,
-            quantity INTEGER DEFAULT 1,
-            added_at TEXT NOT NULL,
-            FOREIGN KEY (collection_id) REFERENCES lorcana_collections(id) ON DELETE CASCADE
-        );`);
-
-        await db.executeSql(`CREATE TABLE IF NOT EXISTS lorcana_card_prices (
-            card_id TEXT PRIMARY KEY NOT NULL,
-            usd REAL,
-            usd_foil REAL,
-            tcgplayer_id INTEGER,
-            last_updated TEXT NOT NULL,
-            FOREIGN KEY (card_id) REFERENCES lorcana_cards(Unique_ID) ON DELETE CASCADE
-        );`);
-
-        await db.executeSql('CREATE INDEX IF NOT EXISTS idx_lorcana_name ON lorcana_cards(Name);');
-        await db.executeSql('CREATE INDEX IF NOT EXISTS idx_lorcana_unique_id ON lorcana_cards(Unique_ID);');
-        await db.executeSql('CREATE INDEX IF NOT EXISTS idx_lorcana_collection_cards_collection_id ON lorcana_collection_cards(collection_id);');
-        await db.executeSql('CREATE INDEX IF NOT EXISTS idx_lorcana_collection_cards_card_id ON lorcana_collection_cards(card_id);');
-
-        console.log('[LorcanaService] Lorcana database tables created successfully');
-    } catch (error) {
-        console.error('[LorcanaService] Error ensuring Lorcana database is initialized:', error);
-        throw error;
-    }
+    // Schema creation lives in DatabaseInitializer.createLorcanaTables — the
+    // single authoritative definition of every Lorcana table.
+    await DatabaseInitializer.initializeAllDatabases();
 };
 
 export const updateLorcanaCollectionPrices = async (
@@ -3038,8 +2914,10 @@ export const fixCardSetIdentifiers = async (setCode: string): Promise<{
                     continue;
                 }
                 
-                // Create the new unique ID with the proper set code and padded card number
-                const newUniqueId = `${properSetCode}-${String(cardNum).padStart(3, '0')}`;
+                // Create the new unique ID in the canonical unpadded format used
+                // by the import path (e.g. "WHI-1", not "WHI-001") so fixed rows
+                // keep matching future imports.
+                const newUniqueId = buildLorcanaUniqueId(properSetCode, cardNum) || `${properSetCode}-${cardNum}`;
                 
                 // Update the card with the new set ID and unique ID
                 await db.executeSql(
@@ -3276,81 +3154,75 @@ export const getLorcanaSignificantPriceChanges = async (
     timeframe: '7d' | '30d' = '7d', 
     limit: number = 10,
     minChangePercent: number = 10
-): Promise<{card: LorcanaCard, priceChange: number, foilPriceChange: number}[]> => {
+): Promise<{card: LorcanaCard, priceChange: number, foilPriceChange: number, ownedQuantity: number}[]> => {
     try {
         const db = await getDB();
-        
+
         // Calculate the date threshold
         const now = new Date();
         const daysAgo = timeframe === '7d' ? 7 : 30;
         const thresholdDate = new Date(now.getTime() - (daysAgo * 24 * 60 * 60 * 1000)).toISOString();
-        
-        // First get all cards that have price history
-        const [cardIdsWithHistory] = await db.executeSql(
-            `SELECT DISTINCT card_id FROM lorcana_price_history`
+
+        // One query joins current price, the most recent historical price at or
+        // before the threshold, and the card details — replacing the previous
+        // 2-3 SELECTs per card with history (an N+1 that grew with the table).
+        const [joined] = await db.executeSql(
+            `SELECT
+                lc.*,
+                lcp.usd AS __current_usd,
+                lcp.usd_foil AS __current_usd_foil,
+                hist.usd AS __historical_usd,
+                hist.usd_foil AS __historical_usd_foil,
+                (SELECT SUM(COALESCE(c2.quantity_normal, 0) + COALESCE(c2.quantity_foil, 0))
+                 FROM lorcana_collection_cards c2
+                 WHERE c2.card_id = lc.Unique_ID) AS __owned_qty
+             FROM lorcana_card_prices lcp
+             JOIN lorcana_cards lc ON lc.Unique_ID = lcp.card_id
+             JOIN lorcana_price_history hist ON hist.id = (
+                 SELECT h2.id
+                 FROM lorcana_price_history h2
+                 WHERE h2.card_id = lcp.card_id
+                   AND h2.recorded_at <= ?
+                 ORDER BY h2.recorded_at DESC
+                 LIMIT 1
+             )`,
+            [thresholdDate]
         );
-        
-        // For each card, calculate the price change
-        const results: {card: LorcanaCard, priceChange: number, foilPriceChange: number}[] = [];
-        
-        for (let i = 0; i < cardIdsWithHistory.rows.length; i++) {
-            const cardId = cardIdsWithHistory.rows.item(i).card_id;
-            
-            // Get current price
-            const [currentPrice] = await db.executeSql(
-                `SELECT usd, usd_foil FROM lorcana_card_prices WHERE card_id = ?`,
-                [cardId]
-            );
-            
-            // Get historical price
-            const [historicalPrice] = await db.executeSql(
-                `SELECT usd, usd_foil 
-                 FROM lorcana_price_history 
-                 WHERE card_id = ? AND recorded_at <= ?
-                 ORDER BY recorded_at DESC
-                 LIMIT 1`,
-                [cardId, thresholdDate]
-            );
-            
-            if (currentPrice.rows.length > 0 && historicalPrice.rows.length > 0) {
-                const current = currentPrice.rows.item(0);
-                const historical = historicalPrice.rows.item(0);
-                
-                const currentUsd = parseFloat(current.usd || '0');
-                const historicalUsd = parseFloat(historical.usd || '0');
-                
-                const currentUsdFoil = parseFloat(current.usd_foil || '0');
-                const historicalUsdFoil = parseFloat(historical.usd_foil || '0');
-                
-                let normalPriceChange = 0;
-                if (historicalUsd > 0) {
-                    normalPriceChange = ((currentUsd - historicalUsd) / historicalUsd) * 100;
-                }
-                
-                let foilPriceChange = 0;
-                if (historicalUsdFoil > 0) {
-                    foilPriceChange = ((currentUsdFoil - historicalUsdFoil) / historicalUsdFoil) * 100;
-                }
-                
-                // If either price change exceeds the threshold, include this card
-                if (Math.abs(normalPriceChange) >= minChangePercent || Math.abs(foilPriceChange) >= minChangePercent) {
-                    // Get the card details
-                    const [cardResult] = await db.executeSql(
-                        `SELECT * FROM lorcana_cards WHERE Unique_ID = ?`,
-                        [cardId]
-                    );
-                    
-                    if (cardResult.rows.length > 0) {
-                        results.push({
-                            card: cardResult.rows.item(0),
-                            priceChange: normalPriceChange,
-                            foilPriceChange: foilPriceChange
-                        });
-                    }
-                }
+
+        const results: {card: LorcanaCard, priceChange: number, foilPriceChange: number, ownedQuantity: number}[] = [];
+
+        for (let i = 0; i < joined.rows.length; i++) {
+            const {
+                __current_usd,
+                __current_usd_foil,
+                __historical_usd,
+                __historical_usd_foil,
+                __owned_qty,
+                ...card
+            } = joined.rows.item(i);
+
+            const currentUsd = parseFloat(__current_usd || '0');
+            const historicalUsd = parseFloat(__historical_usd || '0');
+            const currentUsdFoil = parseFloat(__current_usd_foil || '0');
+            const historicalUsdFoil = parseFloat(__historical_usd_foil || '0');
+
+            const normalPriceChange = historicalUsd > 0
+                ? ((currentUsd - historicalUsd) / historicalUsd) * 100
+                : 0;
+            const foilPriceChange = historicalUsdFoil > 0
+                ? ((currentUsdFoil - historicalUsdFoil) / historicalUsdFoil) * 100
+                : 0;
+
+            if (Math.abs(normalPriceChange) >= minChangePercent || Math.abs(foilPriceChange) >= minChangePercent) {
+                results.push({
+                    card,
+                    priceChange: normalPriceChange,
+                    foilPriceChange,
+                    ownedQuantity: __owned_qty || 0,
+                });
             }
         }
-        
+
         // Sort by absolute price change (descending)
         results.sort((a, b) => {
             const aMaxChange = Math.max(Math.abs(a.priceChange), Math.abs(a.foilPriceChange));
@@ -3724,6 +3596,145 @@ export const getTopExpensiveOwnedCards = async (limit: number = 10): Promise<Par
         return cards;
     } catch (error) {
         console.error('[LorcanaService] Error getting top expensive owned cards:', error);
+        return [];
+    }
+};
+
+export interface CollectionValuePoint {
+    date: string;   // YYYY-MM-DD (local)
+    value: number;  // total collection value in USD on that day
+}
+
+/**
+ * Builds a day-by-day total value series for every owned card, using the
+ * price history table. For each day, a card contributes its most recent
+ * recorded price on or before that day (carried forward); days before the
+ * card's first record are back-filled from that first record so early days
+ * aren't artificially zero. The final day always uses the current price.
+ */
+export const getLorcanaCollectionValueHistory = async (
+    days: number = 30
+): Promise<CollectionValuePoint[]> => {
+    try {
+        const db = await getDB();
+        const cutoff = new Date();
+        cutoff.setDate(cutoff.getDate() - days);
+        const cutoffIso = cutoff.toISOString();
+
+        // Owned quantities (aggregated across collections) + current prices
+        const [ownedResult] = await db.executeSql(
+            `SELECT
+                lcc.card_id,
+                SUM(COALESCE(lcc.quantity_normal, 0)) AS qty_normal,
+                SUM(COALESCE(lcc.quantity_foil, 0)) AS qty_foil,
+                COALESCE(lcp.usd, lc.price_usd) AS current_usd,
+                COALESCE(lcp.usd_foil, lc.price_usd_foil) AS current_usd_foil
+            FROM lorcana_collection_cards lcc
+            JOIN lorcana_cards lc ON lc.Unique_ID = lcc.card_id
+            LEFT JOIN lorcana_card_prices lcp ON lcp.card_id = lcc.card_id
+            GROUP BY lcc.card_id
+            HAVING (qty_normal + qty_foil) > 0`
+        );
+        if (ownedResult.rows.length === 0) return [];
+
+        type Owned = {
+            qtyNormal: number; qtyFoil: number;
+            currentUsd: number; currentUsdFoil: number;
+            history: { time: number; usd: number; usdFoil: number }[];
+        };
+        const owned = new Map<string, Owned>();
+        for (let i = 0; i < ownedResult.rows.length; i++) {
+            const row = ownedResult.rows.item(i);
+            owned.set(row.card_id, {
+                qtyNormal: row.qty_normal || 0,
+                qtyFoil: row.qty_foil || 0,
+                currentUsd: parseFloat(row.current_usd || '0') || 0,
+                currentUsdFoil: parseFloat(row.current_usd_foil || '0') || 0,
+                history: [],
+            });
+        }
+
+        // History rows for owned cards in the window
+        const [histResult] = await db.executeSql(
+            `SELECT h.card_id, h.usd, h.usd_foil, h.recorded_at
+            FROM lorcana_price_history h
+            JOIN (
+                SELECT card_id FROM lorcana_collection_cards
+                GROUP BY card_id
+                HAVING SUM(COALESCE(quantity_normal, 0) + COALESCE(quantity_foil, 0)) > 0
+            ) o ON o.card_id = h.card_id
+            WHERE h.recorded_at >= ?
+            ORDER BY h.recorded_at ASC`,
+            [cutoffIso]
+        );
+        for (let i = 0; i < histResult.rows.length; i++) {
+            const row = histResult.rows.item(i);
+            const entry = owned.get(row.card_id);
+            if (!entry) continue;
+            const time = new Date(row.recorded_at).getTime();
+            if (Number.isNaN(time)) continue;
+            entry.history.push({
+                time,
+                usd: parseFloat(row.usd || '0') || 0,
+                usdFoil: parseFloat(row.usd_foil || '0') || 0,
+            });
+        }
+
+        // Day buckets from the earliest history record (capped at `days`) to today
+        let earliest = Date.now();
+        for (const entry of owned.values()) {
+            if (entry.history.length > 0 && entry.history[0].time < earliest) {
+                earliest = entry.history[0].time;
+            }
+        }
+        const startOfDay = (t: number) => {
+            const d = new Date(t);
+            d.setHours(0, 0, 0, 0);
+            return d;
+        };
+        const today = startOfDay(Date.now());
+        const firstDay = startOfDay(Math.max(earliest, cutoff.getTime()));
+        const dayCount = Math.round((today.getTime() - firstDay.getTime()) / 86400000) + 1;
+
+        const cardValueAt = (entry: Owned, dayEnd: number, isToday: boolean): number => {
+            let usd: number;
+            let usdFoil: number;
+            if (isToday || entry.history.length === 0) {
+                usd = entry.currentUsd;
+                usdFoil = entry.currentUsdFoil;
+            } else {
+                // Latest record on or before dayEnd; back-fill from first record
+                let point = entry.history[0];
+                for (const h of entry.history) {
+                    if (h.time > dayEnd) break;
+                    point = h;
+                }
+                usd = point.usd;
+                usdFoil = point.usdFoil;
+            }
+            // Mirror the app's display fallback: normal falls back to foil and vice versa
+            const normalUnit = usd || usdFoil;
+            const foilUnit = usdFoil || usd;
+            return entry.qtyNormal * normalUnit + entry.qtyFoil * foilUnit;
+        };
+
+        const points: CollectionValuePoint[] = [];
+        for (let d = 0; d < dayCount; d++) {
+            const day = new Date(firstDay.getTime() + d * 86400000);
+            const dayEnd = day.getTime() + 86400000 - 1;
+            const isToday = d === dayCount - 1;
+            let total = 0;
+            for (const entry of owned.values()) {
+                total += cardValueAt(entry, dayEnd, isToday);
+            }
+            const y = day.getFullYear();
+            const m = String(day.getMonth() + 1).padStart(2, '0');
+            const dd = String(day.getDate()).padStart(2, '0');
+            points.push({ date: `${y}-${m}-${dd}`, value: total });
+        }
+        return points;
+    } catch (error) {
+        console.error('[LorcanaService] Error building collection value history:', error);
         return [];
     }
 };

@@ -6,11 +6,14 @@ import { getImageSource, handleImageLoadError, handleImageLoadSuccess } from '..
 import { useTheme } from '../../context/ThemeContext';
 import { imageCacheService } from '../../services/ImageCacheService';
 import { Icon } from '../../utils/icons';
+import FoilShimmer, { shouldShimmer } from './FoilShimmer';
 
 interface LorcanaCardProps {
     card: LorcanaCardWithPrice;
-    onPress: () => void;
-    onLongPress: () => void;
+    // Receives the card so parents can pass one stable handler to every row
+    // instead of a fresh closure per cell (which would defeat the memo below).
+    onPress: (card: LorcanaCardWithPrice) => void;
+    onLongPress: (card: LorcanaCardWithPrice) => void;
     priceData?: any;
     isPriceLoading?: boolean;
     isNew?: boolean;
@@ -44,10 +47,10 @@ const LorcanaCard: React.FC<LorcanaCardProps> = ({ card, onPress, onLongPress, p
     const price = normalPrice || foilPrice;
 
     return (
-        <TouchableOpacity 
+        <TouchableOpacity
             style={styles.cardContainer}
-            onPress={onPress}
-            onLongPress={onLongPress}
+            onPress={() => onPress(card)}
+            onLongPress={() => onLongPress(card)}
             activeOpacity={0.7}
         >
             <View style={styles.cardImageContainer}>
@@ -74,6 +77,9 @@ const LorcanaCard: React.FC<LorcanaCardProps> = ({ card, onPress, onLongPress, p
                     <View style={[styles.cardImage, styles.placeholderImage, { backgroundColor: theme.card || theme.surface }]}>
                         <Icon name="image-off" size={24} color={theme.textSecondary} />
                     </View>
+                )}
+                {isCollected && shouldShimmer(card, priceData) && (
+                    <FoilShimmer borderRadius={8} />
                 )}
                 {!isCollected && !showSelectionIndicator && (
                     <View style={styles.missingOverlay}>

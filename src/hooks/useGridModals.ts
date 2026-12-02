@@ -3,6 +3,24 @@ import type { LorcanaCardWithPrice } from '../types/lorcana';
 import { priceService } from '../services/PriceService';
 import { getLorcanaCardWithPrice } from '../services/LorcanaService';
 
+// Cheap field-level comparison of the data the modals actually display —
+// replaces a JSON.stringify deep-compare of whole card objects per cards update.
+const cardDisplayDataChanged = (
+    current: LorcanaCardWithPrice,
+    incoming: LorcanaCardWithPrice
+): boolean => {
+    return (
+        current.Name !== incoming.Name ||
+        current.Set_ID !== incoming.Set_ID ||
+        current.Card_Num !== incoming.Card_Num ||
+        current.collected !== incoming.collected ||
+        (current.quantity_normal || 0) !== (incoming.quantity_normal || 0) ||
+        (current.quantity_foil || 0) !== (incoming.quantity_foil || 0) ||
+        current.price_usd !== incoming.price_usd ||
+        current.price_usd_foil !== incoming.price_usd_foil
+    );
+};
+
 interface UseGridModalsParams {
     cards: LorcanaCardWithPrice[];
     onCardsUpdate?: (updatedCards: LorcanaCardWithPrice[]) => void;
@@ -38,31 +56,28 @@ export function useGridModals({
     useEffect(() => {
         if (selectedCard) {
             const updatedCard = cards.find(c => c.Unique_ID === selectedCard.Unique_ID);
-            if (updatedCard) {
-                const mergedCard = { ...selectedCard, ...updatedCard };
-                if (JSON.stringify(mergedCard) !== JSON.stringify(selectedCard)) {
-                    console.log('[useGridModals] Updating selectedCard with refreshed data', {
-                        uniqueId: selectedCard.Unique_ID,
-                        incomingName: updatedCard.Name,
-                        incomingSet: updatedCard.Set_ID,
-                        incomingCardNum: updatedCard.Card_Num,
-                    });
-                    setSelectedCard(mergedCard);
-                }
+            if (updatedCard && cardDisplayDataChanged(selectedCard, updatedCard)) {
+                console.log('[useGridModals] Updating selectedCard with refreshed data', {
+                    uniqueId: selectedCard.Unique_ID,
+                    incomingName: updatedCard.Name,
+                    incomingSet: updatedCard.Set_ID,
+                    incomingCardNum: updatedCard.Card_Num,
+                });
+                setSelectedCard({ ...selectedCard, ...updatedCard });
             }
         }
-    }, [cards]);
+    }, [cards, selectedCard]);
 
     // Sync quickQuantityCard when cards array changes
     useEffect(() => {
         if (quickQuantityCard) {
             const updatedCard = cards.find(c => c.Unique_ID === quickQuantityCard.Unique_ID);
-            if (updatedCard && JSON.stringify(updatedCard) !== JSON.stringify(quickQuantityCard)) {
+            if (updatedCard && cardDisplayDataChanged(quickQuantityCard, updatedCard)) {
                 console.log('[useGridModals] Updating quickQuantityCard with refreshed data');
                 setQuickQuantityCard(updatedCard);
             }
         }
-    }, [cards]);
+    }, [cards, quickQuantityCard]);
 
     // Load prices for version modal versions
     useEffect(() => {

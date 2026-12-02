@@ -32,6 +32,8 @@ import {
 } from '../../services/WatchlistService';
 import { addToBuyList, isInBuyList, subscribeBuyList, unsubscribeBuyList } from '../../services/BuyListService';
 import { Icon } from '../../utils/icons';
+import FoilShimmer, { shouldShimmer } from './FoilShimmer';
+import TiltCardViewer from './TiltCardViewer';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const HERO_CARD_WIDTH  = SCREEN_WIDTH * 0.46;
@@ -111,6 +113,9 @@ const ModalHero: React.FC<ModalHeroProps> = React.memo(({
                 onLoad={handleImageLoad}
                 onError={handleImageError}
             />
+            {shouldShimmer(card) && (
+                <FoilShimmer borderRadius={12} duration={2800} />
+            )}
         </TouchableOpacity>
 
         {/* Zoom hint */}
@@ -144,30 +149,6 @@ const heroStyles = StyleSheet.create({
         flexDirection: 'row', alignItems: 'center', gap: 4,
     },
     zoomHintText: { color: 'rgba(255,255,255,0.8)', fontSize: 10, fontWeight: '600' },
-});
-
-// ─── Fullscreen image overlay ─────────────────────────────────────────────────
-const FullscreenImage: React.FC<{ uri: string; onClose: () => void }> = ({ uri, onClose }) => (
-    <Modal visible animationType="fade" transparent onRequestClose={onClose}>
-        <TouchableOpacity style={fsStyles.backdrop} activeOpacity={1} onPress={onClose}>
-            <FastImage
-                source={{ uri }}
-                style={fsStyles.image}
-                resizeMode={FastImage.resizeMode.contain}
-            />
-            <View style={fsStyles.closeHint}>
-                <Icon name="close-circle" size={28} color="rgba(255,255,255,0.7)" />
-            </View>
-        </TouchableOpacity>
-    </Modal>
-);
-const fsStyles = StyleSheet.create({
-    backdrop: {
-        flex: 1, backgroundColor: 'rgba(0,0,0,0.96)',
-        justifyContent: 'center', alignItems: 'center',
-    },
-    image: { width: SCREEN_WIDTH, height: SCREEN_WIDTH / 0.714 },
-    closeHint: { position: 'absolute', top: 20, right: 20 },
 });
 
 // ─── QuantityControls — compact side-panel version ───────────────────────────
@@ -213,29 +194,6 @@ const QuantityControls: React.FC<QuantityControlsProps> = React.memo(({
     const totalValue  = normalPrice * quantityNormal + foilPrice * quantityFoil;
     const accent      = theme.success || '#27AE60';
 
-    const QtyRow = ({ type, icon, qty }: { type: 'normal' | 'foil'; icon: string; qty: number }) => (
-        <View style={qtyStyles.row}>
-            <Icon name={icon} size={13} color={theme.textSecondary} />
-            <TouchableOpacity
-                style={[qtyStyles.btn, { backgroundColor: theme.error || '#dc3545', opacity: qty === 0 || updating ? 0.4 : 1 }]}
-                onPress={() => handleQtyChange(type, -1)}
-                disabled={qty === 0 || updating}
-                hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-            >
-                <Icon name="minus" size={11} color="#fff" />
-            </TouchableOpacity>
-            <Text style={[qtyStyles.count, { color: theme.text }]}>{qty}</Text>
-            <TouchableOpacity
-                style={[qtyStyles.btn, { backgroundColor: accent, opacity: updating ? 0.4 : 1 }]}
-                onPress={() => handleQtyChange(type, 1)}
-                disabled={updating}
-                hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-            >
-                <Icon name="plus" size={11} color="#fff" />
-            </TouchableOpacity>
-        </View>
-    );
-
     return (
         <View style={qtyStyles.card}>
             {/* Header row: label + live total */}
@@ -245,11 +203,44 @@ const QuantityControls: React.FC<QuantityControlsProps> = React.memo(({
                     <Text style={[qtyStyles.inlineValue, { color: accent }]}>${totalValue.toFixed(2)}</Text>
                 )}
             </View>
-            <QtyRow type="normal" icon="cards"         qty={quantityNormal} />
-            <QtyRow type="foil"   icon="cards-diamond" qty={quantityFoil}   />
+            <QtyRow type="normal" icon="cards"         qty={quantityNormal} theme={theme} accent={accent} updating={updating} onChange={handleQtyChange} />
+            <QtyRow type="foil"   icon="cards-diamond" qty={quantityFoil}   theme={theme} accent={accent} updating={updating} onChange={handleQtyChange} />
         </View>
     );
 });
+
+// Module-scoped so React doesn't see a new component type (and remount the row)
+// on every render of the quantity card.
+const QtyRow = ({ type, icon, qty, theme, accent, updating, onChange }: {
+    type: 'normal' | 'foil';
+    icon: string;
+    qty: number;
+    theme: any;
+    accent: string;
+    updating: boolean;
+    onChange: (type: 'normal' | 'foil', delta: number) => void;
+}) => (
+    <View style={qtyStyles.row}>
+        <Icon name={icon} size={13} color={theme.textSecondary} />
+        <TouchableOpacity
+            style={[qtyStyles.btn, { backgroundColor: theme.error || '#dc3545', opacity: qty === 0 || updating ? 0.4 : 1 }]}
+            onPress={() => onChange(type, -1)}
+            disabled={qty === 0 || updating}
+            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+        >
+            <Icon name="minus" size={11} color="#fff" />
+        </TouchableOpacity>
+        <Text style={[qtyStyles.count, { color: theme.text }]}>{qty}</Text>
+        <TouchableOpacity
+            style={[qtyStyles.btn, { backgroundColor: accent, opacity: updating ? 0.4 : 1 }]}
+            onPress={() => onChange(type, 1)}
+            disabled={updating}
+            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+        >
+            <Icon name="plus" size={11} color="#fff" />
+        </TouchableOpacity>
+    </View>
+);
 const qtyStyles = StyleSheet.create({
     card: {
         borderRadius: 12,
@@ -697,7 +688,11 @@ const LorcanaCardModal: React.FC<LorcanaCardModalProps> = React.memo(({
         </Modal>
 
         {showFullscreen && card.Image && (
-            <FullscreenImage uri={card.Image} onClose={() => setShowFullscreen(false)} />
+            <TiltCardViewer
+                uri={card.Image}
+                foil={shouldShimmer(card, priceData)}
+                onClose={() => setShowFullscreen(false)}
+            />
         )}
         </>
     );

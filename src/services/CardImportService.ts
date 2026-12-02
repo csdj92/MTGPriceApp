@@ -287,8 +287,10 @@ class CardImportService {
             let skipped = 0;
 
             // Process cards in batches to keep progress updates responsive.
-            // Avoid async transaction callbacks here; the promise-based executeSql
-            // path is more reliable for startup imports.
+            // Each batch runs inside one explicit BEGIN/COMMIT so we pay a single
+            // disk sync per batch instead of one implicit transaction per statement.
+            // (Async callbacks inside db.transaction() are unreliable in
+            // react-native-sqlite-storage, hence the explicit statements.)
             const totalBatches = Math.ceil(cards.length / this.batchSize);
             console.log(
                 `[CardImport] → Processing ${cards.length} cards in ${totalBatches} batches (${this.batchSize} cards per batch)...`
@@ -300,46 +302,56 @@ class CardImportService {
 
                 this.debugLog(`[CardImport] → Batch ${batchNum}/${totalBatches}: Processing ${batch.length} cards...`);
 
-                for (let batchIndex = 0; batchIndex < batch.length; batchIndex++) {
-                    const card = batch[batchIndex];
+                await db.executeSql('BEGIN TRANSACTION');
+                try {
+                    for (let batchIndex = 0; batchIndex < batch.length; batchIndex++) {
+                        const card = batch[batchIndex];
 
-                    try {
-                        const dbCard = this.mapCardToDbFormat(card);
-                        const existsInDatabase = existingCardIds.has(dbCard.Unique_ID);
-                        const result = await this.importCard(db, dbCard, card.tcgplayer_id, existsInDatabase);
+                        try {
+                            const dbCard = this.mapCardToDbFormat(card);
+                            const existsInDatabase = existingCardIds.has(dbCard.Unique_ID);
+                            const result = await this.importCard(db, dbCard, card.tcgplayer_id, existsInDatabase);
 
-                        if (result === 'added') {
-                            added++;
-                            existingCardIds.add(dbCard.Unique_ID);
-                        } else if (result === 'updated') {
-                            updated++;
-                        }
-                        else skipped++;
-
-                        const processedCards = i + batchIndex + 1;
-                        if (onProgress) {
-                            const shouldReportProgress =
-                                processedCards === cards.length ||
-                                processedCards % this.progressUpdateInterval === 0;
-
-                            if (shouldReportProgress) {
-                                onProgress({
-                                    totalSets: 1,
-                                    currentSet: 1,
-                                    setName: card.set.name,
-                                    totalCards: cards.length,
-                                    processedCards,
-                                    addedCards: added,
-                                    updatedCards: updated,
-                                    skippedCards: skipped
-                                });
+                            if (result === 'added') {
+                                added++;
+                                existingCardIds.add(dbCard.Unique_ID);
+                            } else {
+                                updated++;
                             }
+
+                            const processedCards = i + batchIndex + 1;
+                            if (onProgress) {
+                                const shouldReportProgress =
+                                    processedCards === cards.length ||
+                                    processedCards % this.progressUpdateInterval === 0;
+
+                                if (shouldReportProgress) {
+                                    onProgress({
+                                        totalSets: 1,
+                                        currentSet: 1,
+                                        setName: card.set.name,
+                                        totalCards: cards.length,
+                                        processedCards,
+                                        addedCards: added,
+                                        updatedCards: updated,
+                                        skippedCards: skipped
+                                    });
+                                }
+                            }
+                        } catch (error) {
+                            const cardName = card?.name || card?.id || 'Unknown Card';
+                            console.error(`[CardImport] Error importing card ${cardName}:`, error);
+                            skipped++;
                         }
-                    } catch (error) {
-                        const cardName = card?.name || card?.id || 'Unknown Card';
-                        console.error(`[CardImport] Error importing card ${cardName}:`, error);
-                        skipped++;
                     }
+                    await db.executeSql('COMMIT');
+                } catch (error) {
+                    try {
+                        await db.executeSql('ROLLBACK');
+                    } catch {
+                        // ignore rollback failure; the original error matters more
+                    }
+                    throw error;
                 }
                 this.debugLog(
                     `[CardImport] Batch ${batchNum} complete. Running totals - Added: ${added}, Updated: ${updated}, Skipped: ${skipped}`

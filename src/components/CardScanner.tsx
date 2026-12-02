@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   View,
   StyleSheet,
@@ -46,6 +46,80 @@ export type CardScannerProps = {
   onConfirmVariation: (isFoil: boolean) => void;
 };
 
+// Helper component for card images with error handling. Lives at module scope —
+// defining it inside CardScanner gave it a new component type every render,
+// remounting the image (and losing its loading state) constantly.
+const CardImage = React.memo(({ uri, name, previewMode = false }: { uri: string | null, name?: string, previewMode?: boolean }) => {
+  const [isLoading, setIsLoading] = useState(true);
+  const [, setHasError] = useState(false);
+
+  // Check if URI is valid before attempting to load
+  const isValidUri = uri &&
+    (uri.startsWith('http://') || uri.startsWith('https://') || uri.startsWith('file://'));
+
+  useEffect(() => {
+    // Log URI for debugging in development
+    if (__DEV__) {
+      console.log(`[CardImage] ${(name || 'Unknown')} image URI: ${uri || 'none'} (valid: ${Boolean(isValidUri)})`);
+    }
+  }, [uri, name, isValidUri]);
+
+  const handleLoad = () => {
+    setIsLoading(false);
+    if (__DEV__) {
+      console.log(`[CardImage] Successfully loaded image for ${name || 'Unknown'}`);
+    }
+    // Record successful load in our tracking system
+    if (uri) {
+      handleImageLoadSuccess(uri, { name: name || 'Unknown' });
+    }
+  };
+
+  const handleError = (e: any) => {
+    setHasError(true);
+    setIsLoading(false);
+    console.error(`[CardImage] Error loading image for ${name || 'Unknown'}:`, e);
+    if (uri) {
+      handleImageLoadError(uri, name || 'Unknown');
+    }
+  };
+
+  // Default height and width for the image container
+  const containerStyle = previewMode
+    ? styles.imagePreviewContainer
+    : styles.imageFullContainer;
+
+  const imageStyle = previewMode
+    ? styles.imagePreview
+    : styles.imageFull;
+
+  return (
+    <View style={containerStyle}>
+      {isValidUri ? (
+        <>
+          <FastImage
+            source={{ uri, priority: FastImage.priority.high }}
+            style={imageStyle}
+            resizeMode={previewMode ? FastImage.resizeMode.cover : FastImage.resizeMode.contain}
+            onLoad={handleLoad}
+            onError={() => handleError('Image loading error')}
+          />
+          {isLoading && (
+            <View style={styles.loadingOverlay}>
+              <ActivityIndicator size="small" color="#fff" />
+            </View>
+          )}
+        </>
+      ) : (
+        <View style={[imageStyle, styles.placeholderContainer]}>
+          <Icon name="image-off" size={24} color="#777" />
+          <Text style={styles.placeholderText}>{name || 'Unknown'}</Text>
+        </View>
+      )}
+    </View>
+  );
+});
+
 const CardScanner: React.FC<CardScannerProps> = ({
   onScan,
   onError,
@@ -70,14 +144,19 @@ const CardScanner: React.FC<CardScannerProps> = ({
   const [isRecentCardsCollapsed, setIsRecentCardsCollapsed] = useState(false);
   const [showingVariations, setShowingVariations] = useState(false);
   const [isFoilSelected, setIsFoilSelected] = useState(false);
-  const [trackedCardRect, setTrackedCardRect] = useState<NormalizedRect | null>(null);
-  const [trackingState, setTrackingState] = useState<TrackingState>('none');
-  const [trackingConfidence, setTrackingConfidence] = useState(0);
+  // Tracking data arrives per camera frame (~30fps); keep it in one state
+  // object and throttle updates so the whole scanner doesn't re-render per frame.
+  const [tracking, setTracking] = useState<{
+    state: TrackingState;
+    confidence: number;
+    rect: NormalizedRect | null;
+  }>({ state: 'none', confidence: 0, rect: null });
   const effectivePaused = isPaused || cardModalVisible;
   const isPausedRef = useRef(isPaused);
   const onScanRef = useRef(onScan);
   const isLorcanaScanRef = useRef(isLorcanaScan);
   const previewLayoutRef = useRef({ width: 0, height: 0 });
+  const lastTrackingUpdateRef = useRef(0);
 
   const sanitizeNormalizedRect = (rect: Partial<NormalizedRect> | null | undefined): NormalizedRect | null => {
     if (
@@ -159,7 +238,8 @@ const CardScanner: React.FC<CardScannerProps> = ({
   }, [isLorcanaScan]);
 
   useEffect(() => {
-    checkPermission();
+    let cancelled = false;
+    checkPermission(() => cancelled);
 
     const subscription = CameraService.addOcrListener((event: any) => {
       if (!isPausedRef.current) {
@@ -186,12 +266,24 @@ const CardScanner: React.FC<CardScannerProps> = ({
           ? 'searching'
           : nextState;
 
-      setTrackingState(downgradedState);
-      setTrackingConfidence(nextConfidence);
-      setTrackedCardRect(downgradedState === 'none' ? null : nextRect);
+      // Re-render immediately on state transitions, but rect/confidence-only
+      // changes are throttled to ~10Hz — plenty for the guide overlay.
+      const now = Date.now();
+      setTracking(prev => {
+        if (prev.state === downgradedState && now - lastTrackingUpdateRef.current < 100) {
+          return prev;
+        }
+        lastTrackingUpdateRef.current = now;
+        return {
+          state: downgradedState,
+          confidence: nextConfidence,
+          rect: downgradedState === 'none' ? null : nextRect,
+        };
+      });
     });
 
     return () => {
+      cancelled = true;
       subscription?.remove();
       sizeSubscription?.remove();
       frameSubscription?.remove();
@@ -299,8 +391,9 @@ const CardScanner: React.FC<CardScannerProps> = ({
     }
   }, [cardVariations]);
 
-  // Render the counter bubble with most recent card
-  const renderScannedCardsWidget = useCallback(() => {
+  // The counter bubble with most recent card. Memoized as an element (not a
+  // called function) so the throttled tracking re-renders don't rebuild it.
+  const scannedCardsWidget = useMemo(() => {
     // Always render the container if we have variations to show, even if no scanned cards yet
     if ((!scannedCards || scannedCards.length === 0) && !cardVariations?.length) {
       return null;
@@ -497,80 +590,8 @@ const CardScanner: React.FC<CardScannerProps> = ({
     isFoilSelected
   ]);
 
-  // Helper component for card images with error handling
-  const CardImage = useCallback(({ uri, name, previewMode = false }: { uri: string | null, name?: string, previewMode?: boolean }) => {
-    const [isLoading, setIsLoading] = useState(true);
-    const [hasError, setHasError] = useState(false);
-    
-    // Check if URI is valid before attempting to load
-    const isValidUri = uri && 
-      (uri.startsWith('http://') || uri.startsWith('https://') || uri.startsWith('file://'));
-    
-    useEffect(() => {
-      // Log URI for debugging in development
-      if (__DEV__) {
-        console.log(`[CardImage] ${(name || 'Unknown')} image URI: ${uri || 'none'} (valid: ${Boolean(isValidUri)})`);
-      }
-    }, [uri, name, isValidUri]);
-    
-    const handleLoad = () => {
-      setIsLoading(false);
-      if (__DEV__) {
-        console.log(`[CardImage] Successfully loaded image for ${name || 'Unknown'}`);
-      }
-      // Record successful load in our tracking system
-      if (uri) {
-        handleImageLoadSuccess(uri, { name: name || 'Unknown' });
-      }
-    };
-    
-    const handleError = (e: any) => {
-      setHasError(true);
-      setIsLoading(false);
-      console.error(`[CardImage] Error loading image for ${name || 'Unknown'}:`, e);
-      if (uri) {
-        handleImageLoadError(uri, name || 'Unknown');
-      }
-    };
-    
-    // Default height and width for the image container
-    const containerStyle = previewMode
-      ? styles.imagePreviewContainer
-      : styles.imageFullContainer;
-        
-    const imageStyle = previewMode
-      ? styles.imagePreview
-      : styles.imageFull;
-      
-    return (
-      <View style={containerStyle}>
-        {isValidUri ? (
-          <>
-            <FastImage
-              source={{ uri, priority: FastImage.priority.high }}
-              style={imageStyle}
-              resizeMode={previewMode ? FastImage.resizeMode.cover : FastImage.resizeMode.contain}
-              onLoad={handleLoad}
-              onError={() => handleError('Image loading error')}
-            />
-            {isLoading && (
-              <View style={styles.loadingOverlay}>
-                <ActivityIndicator size="small" color="#fff" />
-              </View>
-            )}
-          </>
-        ) : (
-          <View style={[imageStyle, styles.placeholderContainer]}>
-            <Icon name="image-off" size={24} color="#777" />
-            <Text style={styles.placeholderText}>{name || 'Unknown'}</Text>
-          </View>
-        )}
-      </View>
-    );
-  }, []);
-
-  // Render the card detail modal
-  const renderCardDetailModal = useCallback(() => {
+  // The card detail modal, memoized as an element for the same reason.
+  const cardDetailModal = useMemo(() => {
     if (!selectedCard) return null;
 
     // Get the appropriate image URL with our helper function
@@ -836,7 +857,7 @@ const CardScanner: React.FC<CardScannerProps> = ({
     scannedCards,
   ]);
 
-  const checkPermission = async () => {
+  const checkPermission = async (isCancelled?: () => boolean) => {
     try {
       const granted = await PermissionsAndroid.request(
         PermissionsAndroid.PERMISSIONS.CAMERA,
@@ -849,14 +870,18 @@ const CardScanner: React.FC<CardScannerProps> = ({
         }
       );
 
+      // The OS permission dialog can outlive this component — don't start the
+      // camera or set state after unmount.
+      if (isCancelled?.()) return;
+
       if (granted === PermissionsAndroid.RESULTS.GRANTED) {
         setHasPermission(true);
         await startSession();
-        setIsActive(true);
       } else {
         onError(new Error('Camera permission denied'));
       }
     } catch (error: any) {
+      if (isCancelled?.()) return;
       onError(error instanceof Error ? error : new Error('Failed to check camera permission'));
     }
   };
@@ -865,7 +890,8 @@ const CardScanner: React.FC<CardScannerProps> = ({
     try {
       Logger.debug('CardScanner: Starting camera session');
       await CameraService.startOcrSession();
-      await CameraService.setLorcanaScanMode(isLorcanaScanRef.current);
+      // Scan mode is applied by the isLorcanaScan effect; the native module
+      // keeps the flag across session restarts.
       const { width, height } = await CameraService.getPreviewSize();
       if (width > 0 && height > 0) {
         Logger.debug(`CardScanner: Preview size available ${width}x${height}`);
@@ -932,29 +958,29 @@ const CardScanner: React.FC<CardScannerProps> = ({
           style={StyleSheet.absoluteFill} 
           isActive={isActive && !effectivePaused}
         />
-        {trackedCardRect ? (
+        {tracking.rect ? (
           <View
             pointerEvents="none"
             style={[
               styles.dynamicGuide,
-              trackingState === 'locked' ? styles.dynamicGuideLocked : styles.dynamicGuideSearching,
+              tracking.state === 'locked' ? styles.dynamicGuideLocked : styles.dynamicGuideSearching,
               {
-                left: `${trackedCardRect.x * 100}%`,
-                top: `${trackedCardRect.y * 100}%`,
-                width: `${trackedCardRect.w * 100}%`,
-                height: `${trackedCardRect.h * 100}%`,
+                left: `${tracking.rect.x * 100}%`,
+                top: `${tracking.rect.y * 100}%`,
+                width: `${tracking.rect.w * 100}%`,
+                height: `${tracking.rect.h * 100}%`,
               },
             ]}
           >
             <View
               style={[
                 styles.guideBadge,
-                trackingState === 'locked' ? styles.guideBadgeLocked : styles.guideBadgeSearching,
+                tracking.state === 'locked' ? styles.guideBadgeLocked : styles.guideBadgeSearching,
               ]}
             >
               <Text style={styles.guideBadgeText}>
-                {trackingState === 'locked'
-                  ? `Card Locked ${Math.round(trackingConfidence * 100)}%`
+                {tracking.state === 'locked'
+                  ? `Card Locked ${Math.round(tracking.confidence * 100)}%`
                   : 'Finding card...'}
               </Text>
             </View>
@@ -981,10 +1007,10 @@ const CardScanner: React.FC<CardScannerProps> = ({
       </View>
       
       {/* Render the scanned cards widget */}
-      {renderScannedCardsWidget()}
+      {scannedCardsWidget}
       
       {/* Render the card detail modal */}
-      {renderCardDetailModal()}
+      {cardDetailModal}
     </View>
   );
 };

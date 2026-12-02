@@ -42,7 +42,8 @@ const LorcanaCardItem = React.memo(({ card, onPress, onAddToCollection, onDelete
     isPriceLoading?: boolean;
 }) => {
     const { theme } = useTheme();
-    const [isExpanded, setIsExpanded] = useState(true);
+    // Collapsed by default so long lists don't mount a full-size image per row
+    const [isExpanded, setIsExpanded] = useState(false);
     const [imageError, setImageError] = useState(false);
     const [imageLoaded, setImageLoaded] = useState(false);
     const [, forceUpdate] = useReducer(x => x + 1, 0);
@@ -249,6 +250,10 @@ const LorcanaCardList: React.FC<LorcanaCardListProps> = ({
             const updatedLoadingPrices = new Set(loadingPrices);
             let pricesChanged = false;
 
+            // First pass: resolve cards whose prices are already at hand and
+            // collect the ones needing a network fetch, so the loading state is
+            // set once instead of re-rendering the whole list per card.
+            const cardsToFetch: { card: (typeof memoizedCards)[number]; cardId: string }[] = [];
             for (const card of memoizedCards) {
                 const cardId = card.Unique_ID || `${card.Name}-${card.Set_Num}-${card.Card_Num}`;
                 if (!cardId || newPrices.has(cardId) || updatedLoadingPrices.has(cardId)) continue;
@@ -271,8 +276,14 @@ const LorcanaCardList: React.FC<LorcanaCardListProps> = ({
                 }
 
                 updatedLoadingPrices.add(cardId);
-                setLoadingPrices(new Set(updatedLoadingPrices));
+                cardsToFetch.push({ card, cardId });
+            }
 
+            if (cardsToFetch.length > 0) {
+                setLoadingPrices(new Set(updatedLoadingPrices));
+            }
+
+            for (const { card, cardId } of cardsToFetch) {
                 try {
                     if (__DEV__) debugCardData(card, 'LorcanaCardListEffect fetchAllPrices');
                     const priceData = await getLorcanaCardPrice({
@@ -294,7 +305,7 @@ const LorcanaCardList: React.FC<LorcanaCardListProps> = ({
             }
 
             if (pricesChanged) setCardPrices(newPrices);
-            setLoadingPrices(updatedLoadingPrices);
+            setLoadingPrices(new Set(updatedLoadingPrices));
         };
 
         if (memoizedCards.length > 0) fetchAllPrices();
@@ -321,9 +332,9 @@ const LorcanaCardList: React.FC<LorcanaCardListProps> = ({
                     />
                 );
             }}
-            keyExtractor={(item) =>
+            keyExtractor={(item, index) =>
                 item.Unique_ID?.toString() ||
-                `${item.Name}-${item.Card_Num}-${item.Set_Num}-${Math.random()}`
+                `${item.Name}-${item.Card_Num}-${item.Set_Num}-${index}`
             }
             initialNumToRender={5}
             maxToRenderPerBatch={5}

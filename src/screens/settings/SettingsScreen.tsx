@@ -88,13 +88,19 @@ const SettingsScreen = () => {
 
     // Load cache stats on component mount
     useEffect(() => {
-        loadCacheStats();
+        let cancelled = false;
+        loadCacheStats(() => cancelled);
+        return () => {
+            cancelled = true;
+        };
     }, []);
 
-    const loadCacheStats = async () => {
+    const loadCacheStats = async (isCancelled?: () => boolean) => {
         try {
             const stats = await imageCacheService.getCacheStats();
-            setCacheStats(stats);
+            if (!isCancelled?.()) {
+                setCacheStats(stats);
+            }
         } catch (error) {
             console.error('Failed to load cache stats:', error);
         }

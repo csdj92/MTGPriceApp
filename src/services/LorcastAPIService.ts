@@ -66,21 +66,23 @@ export interface LorcastCard {
 }
 
 class LorcastAPIService {
-    private lastRequestTime: number = 0;
+    private nextAvailableSlot: number = 0;
 
     /**
-     * Rate limiting helper - ensures we don't exceed API rate limits
+     * Rate limiting helper - ensures we don't exceed API rate limits.
+     * Each caller synchronously reserves the next request slot before awaiting,
+     * so concurrent callers (e.g. Promise.all batches) are serialized instead
+     * of all reading the same "last request" time and firing at once.
      */
     private async enforceRateLimit(): Promise<void> {
         const now = Date.now();
-        const timeSinceLastRequest = now - this.lastRequestTime;
+        const slot = Math.max(now, this.nextAvailableSlot);
+        this.nextAvailableSlot = slot + RATE_LIMIT_MS;
 
-        if (timeSinceLastRequest < RATE_LIMIT_MS) {
-            const delay = RATE_LIMIT_MS - timeSinceLastRequest;
+        const delay = slot - now;
+        if (delay > 0) {
             await new Promise(resolve => setTimeout(resolve, delay));
         }
-
-        this.lastRequestTime = Date.now();
     }
 
     /**
@@ -125,21 +127,6 @@ class LorcastAPIService {
             }
 
             console.log(`[LorcastAPI] ✓ Successfully parsed ${sets.length} sets`);
-            console.log('[LorcastAPI] Parsed sets summary:', sets.map((set: LorcastSet) => ({
-                id: set.id,
-                code: set.code,
-                name: set.name,
-                card_count: set.card_count,
-                released_at: set.released_at,
-            })));
-
-            if (sets.length > 0) {
-                console.log('[LorcastAPI] First set example:', {
-                    id: sets[0].id,
-                    code: sets[0].code,
-                    name: sets[0].name
-                });
-            }
 
             return sets;
         } catch (error) {
@@ -364,20 +351,26 @@ class LorcastAPIService {
                 console.warn('[LorcastAPI]   Error:', error instanceof Error ? error.message : String(error));
             }
 
-            // Step 3: Try fetching special/promo cards at high collector numbers
+            // Step 3: Try fetching special/promo cards at high collector numbers.
+            // Special cards are contiguous from 241, so bail out after two
+            // consecutive misses instead of always issuing all 10 requests.
             console.log(`[LorcastAPI] → STEP 3: Checking for special cards (241-250)...`);
             const highNumbers = Array.from({ length: 10 }, (_, i) => 241 + i);
             let specialCardsFound = 0;
+            let consecutiveMisses = 0;
 
             for (const collectorNum of highNumbers) {
                 const card = await this.fetchCard(setIdOrCode, collectorNum);
                 if (card) {
+                    consecutiveMisses = 0;
                     const uniqueKey = `${card.set.code}-${card.collector_number}`;
                     if (!allCards.has(uniqueKey)) {
                         allCards.set(uniqueKey, card);
                         specialCardsFound++;
                         console.log(`[LorcastAPI]   ✓ Found special card #${collectorNum}: ${card.name}`);
                     }
+                } else if (++consecutiveMisses >= 2) {
+                    break;
                 }
             }
 

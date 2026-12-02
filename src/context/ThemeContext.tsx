@@ -1,4 +1,4 @@
-import React, { createContext, useState, useContext, useEffect } from 'react';
+import React, { createContext, useState, useContext, useEffect, useCallback, useMemo } from 'react';
 import { useColorScheme, StatusBarStyle } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
@@ -117,18 +117,22 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     saveThemePreference();
   }, [isDark]);
 
-  const toggleTheme = () => {
+  const toggleTheme = useCallback(() => {
     setIsDark(prev => !prev);
-  };
+  }, []);
 
-  const setDarkMode = (value: boolean) => {
+  const setDarkMode = useCallback((value: boolean) => {
     setIsDark(value);
-  };
+  }, []);
 
-  const theme = isDark ? darkTheme : lightTheme;
+  // Memoize so consumers only re-render when the theme actually changes
+  const value = useMemo(
+    () => ({ theme: isDark ? darkTheme : lightTheme, isDark, toggleTheme, setDarkMode }),
+    [isDark, toggleTheme, setDarkMode]
+  );
 
   return (
-    <ThemeContext.Provider value={{ theme, isDark, toggleTheme, setDarkMode }}>
+    <ThemeContext.Provider value={value}>
       {children}
     </ThemeContext.Provider>
   );

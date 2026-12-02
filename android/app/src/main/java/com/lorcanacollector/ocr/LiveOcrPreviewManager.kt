@@ -1,13 +1,8 @@
 package com.lorcanacollector.ocr
 
-import android.view.View
-import com.facebook.react.ReactPackage
-import com.facebook.react.bridge.NativeModule
-import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.module.annotations.ReactModule
 import com.facebook.react.uimanager.SimpleViewManager
 import com.facebook.react.uimanager.ThemedReactContext
-import com.facebook.react.uimanager.ViewManager
 import com.facebook.react.uimanager.annotations.ReactProp
 
 @ReactModule(name = LiveOcrPreviewManager.REACT_CLASS)
@@ -16,14 +11,10 @@ class LiveOcrPreviewManager : SimpleViewManager<LiveOcrPreviewView>() {
         const val REACT_CLASS = "LiveOcrPreview"
     }
 
-    private var ocrModule: PreviewModule? = null
-    private var classifierModule: PreviewModule? = null
-    private var currentModule: PreviewModule? = null
+    private var previewModule: PreviewModule? = null
 
-    fun setPreviewModules(ocr: PreviewModule, classifier: PreviewModule) {
-        ocrModule = ocr
-        classifierModule = classifier
-        currentModule = ocr // Default to OCR
+    fun setPreviewModule(module: PreviewModule) {
+        previewModule = module
     }
 
     override fun getName(): String {
@@ -31,21 +22,12 @@ class LiveOcrPreviewManager : SimpleViewManager<LiveOcrPreviewView>() {
     }
 
     override fun createViewInstance(reactContext: ThemedReactContext): LiveOcrPreviewView {
-        return LiveOcrPreviewView(reactContext, currentModule)
+        return LiveOcrPreviewView(reactContext, previewModule)
     }
 
     @ReactProp(name = "isActive")
     fun setIsActive(view: LiveOcrPreviewView, isActive: Boolean) {
         view.setIsActive(isActive)
-    }
-
-    @ReactProp(name = "type")
-    fun setType(view: LiveOcrPreviewView, type: String?) {
-        currentModule = when (type) {
-            "classifier" -> classifierModule
-            else -> ocrModule
-        }
-        view.setPreviewModule(currentModule)
     }
 
     override fun getExportedCustomBubblingEventTypeConstants(): MutableMap<String, Any> {
@@ -56,18 +38,4 @@ class LiveOcrPreviewManager : SimpleViewManager<LiveOcrPreviewView>() {
         view.releasePreview()
         super.onDropViewInstance(view)
     }
-
-    override fun onAfterUpdateTransaction(view: LiveOcrPreviewView) {
-        super.onAfterUpdateTransaction(view)
-    }
 }
-
-class LiveOcrPreviewPackage : ReactPackage {
-    override fun createNativeModules(reactContext: ReactApplicationContext): List<NativeModule> {
-        return emptyList()
-    }
-
-    override fun createViewManagers(reactContext: ReactApplicationContext): List<ViewManager<*, *>> {
-        return listOf(LiveOcrPreviewManager())
-    }
-} 
