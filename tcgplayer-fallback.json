@@ -1,0 +1,1043 @@
+{
+ "version": 1,
+ "source": "TCGplayer via tcgcsv.com",
+ "tcgcsvUpdated": "2026-12-02T20:05:44+0000",
+ "generatedAt": "2026-12-03T14:07:48.140Z",
+ "cards": [
+  {
+   "set": "cp",
+   "number": "10",
+   "name": "A Whole New World",
+   "rarity": "Promo",
+   "usd": "9.25",
+   "usd_foil": "7.99",
+   "tcgplayer_id": 654595
+  },
+  {
+   "set": "D23",
+   "number": "7",
+   "name": "Mickey Mouse - Playful Sorcerer",
+   "rarity": "Promo",
+   "usd": null,
+   "usd_foil": "187.74",
+   "tcgplayer_id": 559564
+  },
+  {
+   "set": "D23",
+   "number": "8",
+   "name": "Iago - Out of Reach",
+   "rarity": "Promo",
+   "usd": null,
+   "usd_foil": "46.63",
+   "tcgplayer_id": 630086
+  },
+  {
+   "set": "D23",
+   "number": "9",
+   "name": "Woody - Leader of the Toys",
+   "rarity": "Promo",
+   "usd": null,
+   "usd_foil": "77.42",
+   "tcgplayer_id": 711367
+  },
+  {
+   "set": "D23",
+   "number": "10",
+   "name": "Angel - Siren Singer",
+   "rarity": "Promo",
+   "usd": null,
+   "usd_foil": "43.56",
+   "tcgplayer_id": 711353
+  },
+  {
+   "set": "D23",
+   "number": "11",
+   "name": "Pocahontas - Following the Wind",
+   "rarity": "Promo",
+   "usd": null,
+   "usd_foil": "18.87",
+   "tcgplayer_id": 711355
+  },
+  {
+   "set": "D23",
+   "number": "12",
+   "name": "Mushu - Stealthy Dragon",
+   "rarity": "Promo",
+   "usd": null,
+   "usd_foil": "37.59",
+   "tcgplayer_id": 711358
+  },
+  {
+   "set": "D23",
+   "number": "13",
+   "name": "Héctor Rivera - Gone to Pieces",
+   "rarity": "Promo",
+   "usd": null,
+   "usd_foil": "19.27",
+   "tcgplayer_id": 711361
+  },
+  {
+   "set": "D23",
+   "number": "14",
+   "name": "Judy Hopps - Uncovering Clues",
+   "rarity": "Promo",
+   "usd": null,
+   "usd_foil": "44.61",
+   "tcgplayer_id": 711359
+  },
+  {
+   "set": "D23",
+   "number": "15",
+   "name": "Mr. Incredible - Taking Out the Trash",
+   "rarity": "Promo",
+   "usd": null,
+   "usd_foil": "9.44",
+   "tcgplayer_id": 711360
+  },
+  {
+   "set": "D23",
+   "number": "16",
+   "name": "Mad Hatter - Unruly Eccentric",
+   "rarity": "Promo",
+   "usd": null,
+   "usd_foil": "34.25",
+   "tcgplayer_id": 679565
+  },
+  {
+   "set": "P2",
+   "number": "36",
+   "name": "Mickey Mouse - True Friend",
+   "rarity": "Promo",
+   "usd": null,
+   "usd_foil": "16.49",
+   "tcgplayer_id": 653906
+  },
+  {
+   "set": "P3",
+   "number": "33",
+   "name": "Tinker Bell - Snowflake Collector",
+   "rarity": "Promo",
+   "usd": "2.61",
+   "usd_foil": null,
+   "tcgplayer_id": 673334
+  },
+  {
+   "set": "P3",
+   "number": "34",
+   "name": "Tinker Bell - Snowflake Collector",
+   "rarity": "Promo",
+   "usd": null,
+   "usd_foil": "34.66",
+   "tcgplayer_id": 673333
+  },
+  {
+   "set": "P3",
+   "number": "35",
+   "name": "Stitch - High Badness Level",
+   "rarity": "Promo",
+   "usd": null,
+   "usd_foil": "5.29",
+   "tcgplayer_id": 673336
+  },
+  {
+   "set": "P3",
+   "number": "36",
+   "name": "Scrooge McDuck - S.H.U.S.H. Agent",
+   "rarity": "Promo",
+   "usd": null,
+   "usd_foil": "0.84",
+   "tcgplayer_id": 683650
+  },
+  {
+   "set": "P3",
+   "number": "37",
+   "name": "Belle - Apprentice Inventor",
+   "rarity": "Promo",
+   "usd": null,
+   "usd_foil": "69.92",
+   "tcgplayer_id": 651391
+  },
+  {
+   "set": "P3",
+   "number": "38",
+   "name": "Mulan - Disguised Soldier",
+   "rarity": "Promo",
+   "usd": null,
+   "usd_foil": "32.96",
+   "tcgplayer_id": 661852
+  },
+  {
+   "set": "P3",
+   "number": "39",
+   "name": "Goofy - Set for Adventure",
+   "rarity": "Promo",
+   "usd": null,
+   "usd_foil": "37.59",
+   "tcgplayer_id": 678645
+  },
+  {
+   "set": "P3",
+   "number": "40",
+   "name": "Beast - Gracious Prince",
+   "rarity": "Promo",
+   "usd": null,
+   "usd_foil": "12.84",
+   "tcgplayer_id": 651393
+  },
+  {
+   "set": "P3",
+   "number": "41",
+   "name": "Belle - Accomplished Mystic",
+   "rarity": "Promo",
+   "usd": null,
+   "usd_foil": "36.65",
+   "tcgplayer_id": 647598
+  },
+  {
+   "set": "P3",
+   "number": "42",
+   "name": "Stitch - Carefree Snowboarder",
+   "rarity": "Promo",
+   "usd": null,
+   "usd_foil": "4.29",
+   "tcgplayer_id": 683651
+  },
+  {
+   "set": "P3",
+   "number": "43",
+   "name": "Ariel - Curious Traveler",
+   "rarity": "Promo",
+   "usd": null,
+   "usd_foil": "14.24",
+   "tcgplayer_id": 692413
+  },
+  {
+   "set": "P3",
+   "number": "44",
+   "name": "Maleficent - Imperious Traveler",
+   "rarity": "Promo",
+   "usd": null,
+   "usd_foil": "6.74",
+   "tcgplayer_id": 692476
+  },
+  {
+   "set": "P3",
+   "number": "45",
+   "name": "Cruella De Vil - Judgmental Traveler",
+   "rarity": "Promo",
+   "usd": null,
+   "usd_foil": "3.31",
+   "tcgplayer_id": 692477
+  },
+  {
+   "set": "P3",
+   "number": "46",
+   "name": "Queen of Hearts - Impatient Traveler",
+   "rarity": "Promo",
+   "usd": null,
+   "usd_foil": "4.19",
+   "tcgplayer_id": 692478
+  },
+  {
+   "set": "P3",
+   "number": "47",
+   "name": "Cinderella - Resourceful Traveler",
+   "rarity": "Promo",
+   "usd": null,
+   "usd_foil": "10.47",
+   "tcgplayer_id": 692479
+  },
+  {
+   "set": "P3",
+   "number": "48",
+   "name": "Pocahontas - Steadfast Traveler",
+   "rarity": "Promo",
+   "usd": null,
+   "usd_foil": "6.29",
+   "tcgplayer_id": 692480
+  },
+  {
+   "set": "P3",
+   "number": "49",
+   "name": "Lenny - Toy Binoculars",
+   "rarity": "Promo",
+   "usd": null,
+   "usd_foil": "1.44",
+   "tcgplayer_id": 692481
+  },
+  {
+   "set": "P3",
+   "number": "50",
+   "name": "Zipper - Tiny Helper",
+   "rarity": "Promo",
+   "usd": null,
+   "usd_foil": "0.53",
+   "tcgplayer_id": 692482
+  },
+  {
+   "set": "P3",
+   "number": "51",
+   "name": "Will o' the Wisp - Forest Spirit",
+   "rarity": "Promo",
+   "usd": null,
+   "usd_foil": "0.58",
+   "tcgplayer_id": 692483
+  },
+  {
+   "set": "P3",
+   "number": "52",
+   "name": "Dash Parr - Lava Runner",
+   "rarity": "Promo",
+   "usd": null,
+   "usd_foil": "0.83",
+   "tcgplayer_id": 692484
+  },
+  {
+   "set": "P3",
+   "number": "53",
+   "name": "Woody - Jungle Guide",
+   "rarity": "Promo",
+   "usd": "2.38",
+   "usd_foil": null,
+   "tcgplayer_id": 692485
+  },
+  {
+   "set": "P3",
+   "number": "54",
+   "name": "Woody - Jungle Guide",
+   "rarity": "Promo",
+   "usd": null,
+   "usd_foil": "48.43",
+   "tcgplayer_id": 692486
+  },
+  {
+   "set": "P3",
+   "number": "55",
+   "name": "Violet Parr - Learning New Powers",
+   "rarity": "Promo",
+   "usd": null,
+   "usd_foil": "9.29",
+   "tcgplayer_id": 692487
+  },
+  {
+   "set": "P3",
+   "number": "57",
+   "name": "Buzz Lightyear - Space Ranger",
+   "rarity": "Promo",
+   "usd": null,
+   "usd_foil": "2.79",
+   "tcgplayer_id": 692489
+  },
+  {
+   "set": "C2",
+   "number": "4",
+   "name": "Simba - Pride Protector",
+   "rarity": "Promo",
+   "usd": null,
+   "usd_foil": "1002.80",
+   "tcgplayer_id": 695330
+  },
+  {
+   "set": "C2",
+   "number": "9",
+   "name": "Dragon Fire",
+   "rarity": "Promo",
+   "usd": "21.63",
+   "usd_foil": null,
+   "tcgplayer_id": 693401
+  },
+  {
+   "set": "C2",
+   "number": "15",
+   "name": "Stand Out",
+   "rarity": "Promo",
+   "usd": "60.76",
+   "usd_foil": null,
+   "tcgplayer_id": 712024
+  },
+  {
+   "set": "C2",
+   "number": "16",
+   "name": "Down In New Orleans",
+   "rarity": "Promo",
+   "usd": "100.08",
+   "usd_foil": null,
+   "tcgplayer_id": 712025
+  },
+  {
+   "set": "C2",
+   "number": "17",
+   "name": "The Headless Horseman - Cursed Rider",
+   "rarity": "Promo",
+   "usd": "102.08",
+   "usd_foil": null,
+   "tcgplayer_id": 712026
+  },
+  {
+   "set": "C2",
+   "number": "18",
+   "name": "Tinker Bell - Insistent Fairy",
+   "rarity": "Promo",
+   "usd": "118.08",
+   "usd_foil": null,
+   "tcgplayer_id": 712027
+  },
+  {
+   "set": "11",
+   "number": "207",
+   "name": "Stitch - Carefree Snowboarder",
+   "rarity": "Epic",
+   "usd": null,
+   "usd_foil": "19.12",
+   "tcgplayer_id": 675380
+  },
+  {
+   "set": "CC1",
+   "number": "1",
+   "name": "Ariel - Spectacular Singer",
+   "rarity": "Promo",
+   "usd": null,
+   "usd_foil": "128.50",
+   "tcgplayer_id": 702517
+  },
+  {
+   "set": "CC1",
+   "number": "2",
+   "name": "Elsa - Trusted Sister",
+   "rarity": "Promo",
+   "usd": null,
+   "usd_foil": "90.59",
+   "tcgplayer_id": 702518
+  },
+  {
+   "set": "CC1",
+   "number": "3",
+   "name": "Jasmine - Royal Seafarer",
+   "rarity": "Promo",
+   "usd": null,
+   "usd_foil": "46.80",
+   "tcgplayer_id": 702519
+  },
+  {
+   "set": "CC1",
+   "number": "4",
+   "name": "Mulan - Elite Archer",
+   "rarity": "Promo",
+   "usd": null,
+   "usd_foil": "60.11",
+   "tcgplayer_id": 702520
+  },
+  {
+   "set": "CC1",
+   "number": "5",
+   "name": "Anna - Trusting Sister",
+   "rarity": "Promo",
+   "usd": null,
+   "usd_foil": "41.08",
+   "tcgplayer_id": 702521
+  },
+  {
+   "set": "CC1",
+   "number": "6",
+   "name": "Tinker Bell - Giant Fairy",
+   "rarity": "Promo",
+   "usd": null,
+   "usd_foil": "65.61",
+   "tcgplayer_id": 702603
+  },
+  {
+   "set": "P4",
+   "number": "9",
+   "name": "Morph - Little Imitator",
+   "rarity": "Promo",
+   "usd": null,
+   "usd_foil": "0.57",
+   "tcgplayer_id": 705078
+  },
+  {
+   "set": "P4",
+   "number": "10",
+   "name": "Meilin Lee - Lead Vocalist",
+   "rarity": "Promo",
+   "usd": null,
+   "usd_foil": "0.42",
+   "tcgplayer_id": 705080
+  },
+  {
+   "set": "P4",
+   "number": "11",
+   "name": "Randall Boggs - Scary Smart",
+   "rarity": "Promo",
+   "usd": null,
+   "usd_foil": "0.55",
+   "tcgplayer_id": 705079
+  },
+  {
+   "set": "P4",
+   "number": "12",
+   "name": "Tigger - Hunny Barbarian",
+   "rarity": "Promo",
+   "usd": null,
+   "usd_foil": "1.05",
+   "tcgplayer_id": 705083
+  },
+  {
+   "set": "P4",
+   "number": "13",
+   "name": "Belle - Always Reading",
+   "rarity": "Promo",
+   "usd": null,
+   "usd_foil": "1.02",
+   "tcgplayer_id": 705082
+  },
+  {
+   "set": "P4",
+   "number": "14",
+   "name": "If I Didn't Have You",
+   "rarity": "Promo",
+   "usd": null,
+   "usd_foil": "0.65",
+   "tcgplayer_id": 705081
+  },
+  {
+   "set": "P4",
+   "number": "15",
+   "name": "Rapunzel - Escaping the Tower",
+   "rarity": "Promo",
+   "usd": "1.37",
+   "usd_foil": null,
+   "tcgplayer_id": 705084
+  },
+  {
+   "set": "P4",
+   "number": "16",
+   "name": "Rapunzel - Escaping the Tower",
+   "rarity": "Promo",
+   "usd": null,
+   "usd_foil": "19.10",
+   "tcgplayer_id": 705085
+  },
+  {
+   "set": "Coconut",
+   "number": "1",
+   "name": "Ariel - \"Spectacular Singer\"",
+   "rarity": "Promo",
+   "usd": null,
+   "usd_foil": "128.50",
+   "tcgplayer_id": 702517
+  },
+  {
+   "set": "Coconut",
+   "number": "3",
+   "name": "Stitch - \"Rock Star\"",
+   "rarity": "Promo",
+   "usd": null,
+   "usd_foil": "94.74",
+   "tcgplayer_id": 668575
+  },
+  {
+   "set": "PD1",
+   "number": "1",
+   "name": "Beast - Snowfield Troublemaker",
+   "rarity": "Promo",
+   "usd": null,
+   "usd_foil": "7.18",
+   "tcgplayer_id": 732601
+  },
+  {
+   "set": "PD1",
+   "number": "2",
+   "name": "Rapunzel - Ethereal Protector",
+   "rarity": "Promo",
+   "usd": null,
+   "usd_foil": "1.22",
+   "tcgplayer_id": 711443
+  },
+  {
+   "set": "PD1",
+   "number": "3",
+   "name": "Pocahontas - Guiding the Tribe",
+   "rarity": "Promo",
+   "usd": null,
+   "usd_foil": "7.81",
+   "tcgplayer_id": 705068
+  },
+  {
+   "set": "PD1",
+   "number": "4",
+   "name": "Vixey - Expert Fisher",
+   "rarity": "Promo",
+   "usd": null,
+   "usd_foil": "4.48",
+   "tcgplayer_id": 705072
+  },
+  {
+   "set": "PD1",
+   "number": "5",
+   "name": "Buzz Lightyear - Providing Cover",
+   "rarity": "Promo",
+   "usd": null,
+   "usd_foil": "10.92",
+   "tcgplayer_id": 705073
+  },
+  {
+   "set": "PD1",
+   "number": "6",
+   "name": "Boo - Energetic Child",
+   "rarity": "Promo",
+   "usd": null,
+   "usd_foil": "4.92",
+   "tcgplayer_id": 702706
+  },
+  {
+   "set": "PD1",
+   "number": "7",
+   "name": "Merlin - Envisioning the Future",
+   "rarity": "Promo",
+   "usd": null,
+   "usd_foil": "2.51",
+   "tcgplayer_id": 705074
+  },
+  {
+   "set": "PD1",
+   "number": "8",
+   "name": "Maximus - Relentless Stallion",
+   "rarity": "Promo",
+   "usd": null,
+   "usd_foil": "3.12",
+   "tcgplayer_id": 702707
+  },
+  {
+   "set": "PD1",
+   "number": "9",
+   "name": "Nick Wilde - Inquisitive Harbormaster",
+   "rarity": "Promo",
+   "usd": null,
+   "usd_foil": "3.35",
+   "tcgplayer_id": 722990
+  },
+  {
+   "set": "PD1",
+   "number": "10",
+   "name": "Merlin - Ink Drop Tinkerer",
+   "rarity": "Promo",
+   "usd": null,
+   "usd_foil": "2.09",
+   "tcgplayer_id": 722992
+  },
+  {
+   "set": "PD1",
+   "number": "11",
+   "name": "Above the Crowd",
+   "rarity": "Promo",
+   "usd": null,
+   "usd_foil": "4.55",
+   "tcgplayer_id": 722993
+  },
+  {
+   "set": "PD1",
+   "number": "12",
+   "name": "Goofy - Dancing Superstar",
+   "rarity": "Promo",
+   "usd": null,
+   "usd_foil": "2.32",
+   "tcgplayer_id": 722994
+  },
+  {
+   "set": "PD1",
+   "number": "13",
+   "name": "Judy Hopps - Day Camp Instructor",
+   "rarity": "Promo",
+   "usd": null,
+   "usd_foil": "10.82",
+   "tcgplayer_id": 722995
+  },
+  {
+   "set": "PD1",
+   "number": "14",
+   "name": "Berlioz - Tiny Rascal",
+   "rarity": "Promo",
+   "usd": null,
+   "usd_foil": "3.60",
+   "tcgplayer_id": 722996
+  },
+  {
+   "set": "Q3",
+   "number": "1",
+   "name": "Mickey Mouse - Rescued from the Entrance",
+   "rarity": "Promo",
+   "usd": "11.90",
+   "usd_foil": null,
+   "tcgplayer_id": 722201
+  },
+  {
+   "set": "Q3",
+   "number": "2",
+   "name": "Rapunzel - Rescued from the Darkness",
+   "rarity": "Promo",
+   "usd": "1.26",
+   "usd_foil": null,
+   "tcgplayer_id": 722203
+  },
+  {
+   "set": "Q3",
+   "number": "3",
+   "name": "Chamber Guardian - Vine Protector",
+   "rarity": "Promo",
+   "usd": "2.64",
+   "usd_foil": null,
+   "tcgplayer_id": 722204
+  },
+  {
+   "set": "Q3",
+   "number": "4",
+   "name": "Sulley - Rescued from the Garden",
+   "rarity": "Promo",
+   "usd": "1.15",
+   "usd_foil": null,
+   "tcgplayer_id": 722207
+  },
+  {
+   "set": "Q3",
+   "number": "5",
+   "name": "Maleficent - Rescued from the Staircase",
+   "rarity": "Promo",
+   "usd": "1.40",
+   "usd_foil": null,
+   "tcgplayer_id": 722208
+  },
+  {
+   "set": "Q3",
+   "number": "6",
+   "name": "The Vine Maw - Final Foe",
+   "rarity": "Promo",
+   "usd": "0.98",
+   "usd_foil": null,
+   "tcgplayer_id": 722209
+  },
+  {
+   "set": "Q3",
+   "number": "7",
+   "name": "Yzma - Made by the Vine",
+   "rarity": "Promo",
+   "usd": "0.95",
+   "usd_foil": null,
+   "tcgplayer_id": 722244
+  },
+  {
+   "set": "Q3",
+   "number": "8",
+   "name": "Kronk - Made by the Vine",
+   "rarity": "Promo",
+   "usd": "1.38",
+   "usd_foil": null,
+   "tcgplayer_id": 722263
+  },
+  {
+   "set": "Q3",
+   "number": "9",
+   "name": "Flynn Rider - Made by the Vine",
+   "rarity": "Promo",
+   "usd": "1.40",
+   "usd_foil": null,
+   "tcgplayer_id": 722265
+  },
+  {
+   "set": "Q3",
+   "number": "10",
+   "name": "Bramble Bully - Protecting the Stalk",
+   "rarity": "Promo",
+   "usd": "1.64",
+   "usd_foil": null,
+   "tcgplayer_id": 709875
+  },
+  {
+   "set": "Q3",
+   "number": "11",
+   "name": "Vine Sprout - Thrasher",
+   "rarity": "Promo",
+   "usd": "0.49",
+   "usd_foil": null,
+   "tcgplayer_id": 722274
+  },
+  {
+   "set": "Q3",
+   "number": "12",
+   "name": "Isabela Madrigal - Made by the Vine",
+   "rarity": "Promo",
+   "usd": "1.77",
+   "usd_foil": null,
+   "tcgplayer_id": 722668
+  },
+  {
+   "set": "Q3",
+   "number": "13",
+   "name": "Sulley - Made by the Vine",
+   "rarity": "Promo",
+   "usd": "0.57",
+   "usd_foil": null,
+   "tcgplayer_id": 722669
+  },
+  {
+   "set": "Q3",
+   "number": "14",
+   "name": "Pete - Made by the Vine",
+   "rarity": "Promo",
+   "usd": "0.66",
+   "usd_foil": null,
+   "tcgplayer_id": 709862
+  },
+  {
+   "set": "Q3",
+   "number": "15",
+   "name": "Cruella De Vil - Made by the Vine",
+   "rarity": "Promo",
+   "usd": "0.47",
+   "usd_foil": null,
+   "tcgplayer_id": 709874
+  },
+  {
+   "set": "Q3",
+   "number": "16",
+   "name": "Budding Stalk - Mass of Tendrils",
+   "rarity": "Promo",
+   "usd": "0.28",
+   "usd_foil": null,
+   "tcgplayer_id": 722670
+  },
+  {
+   "set": "Q3",
+   "number": "17",
+   "name": "Rapunzel - Made by the Vine",
+   "rarity": "Promo",
+   "usd": "0.98",
+   "usd_foil": null,
+   "tcgplayer_id": 722671
+  },
+  {
+   "set": "Q3",
+   "number": "18",
+   "name": "Vine Sprout - Buzzer",
+   "rarity": "Promo",
+   "usd": "0.49",
+   "usd_foil": null,
+   "tcgplayer_id": 709870
+  },
+  {
+   "set": "Q3",
+   "number": "19",
+   "name": "Ming Lee - Made by the Vine",
+   "rarity": "Promo",
+   "usd": "1.33",
+   "usd_foil": null,
+   "tcgplayer_id": 722672
+  },
+  {
+   "set": "Q3",
+   "number": "20",
+   "name": "Vine Cluster - Aggressive Chomper",
+   "rarity": "Promo",
+   "usd": "0.97",
+   "usd_foil": null,
+   "tcgplayer_id": 722673
+  },
+  {
+   "set": "Q3",
+   "number": "21",
+   "name": "Vine Sprout - Flicker",
+   "rarity": "Promo",
+   "usd": "0.26",
+   "usd_foil": null,
+   "tcgplayer_id": 722674
+  },
+  {
+   "set": "Q3",
+   "number": "22",
+   "name": "4*Town - Made by the Vine",
+   "rarity": "Promo",
+   "usd": "0.47",
+   "usd_foil": null,
+   "tcgplayer_id": 722675
+  },
+  {
+   "set": "Q3",
+   "number": "23",
+   "name": "Vine Sprout - Bruiser",
+   "rarity": "Promo",
+   "usd": "0.32",
+   "usd_foil": null,
+   "tcgplayer_id": 722676
+  },
+  {
+   "set": "Q3",
+   "number": "24",
+   "name": "Accelerated Growth",
+   "rarity": "Promo",
+   "usd": "0.28",
+   "usd_foil": null,
+   "tcgplayer_id": 722678
+  },
+  {
+   "set": "Q3",
+   "number": "25",
+   "name": "Overwhelm",
+   "rarity": "Promo",
+   "usd": "0.45",
+   "usd_foil": null,
+   "tcgplayer_id": 722680
+  },
+  {
+   "set": "Q3",
+   "number": "26",
+   "name": "Catastrophic Rupture",
+   "rarity": "Promo",
+   "usd": "0.20",
+   "usd_foil": null,
+   "tcgplayer_id": 722681
+  },
+  {
+   "set": "Q3",
+   "number": "27",
+   "name": "Wild Growth",
+   "rarity": "Promo",
+   "usd": "0.15",
+   "usd_foil": null,
+   "tcgplayer_id": 722682
+  },
+  {
+   "set": "Q3",
+   "number": "28",
+   "name": "Tightening Grip",
+   "rarity": "Promo",
+   "usd": "0.43",
+   "usd_foil": null,
+   "tcgplayer_id": 722683
+  },
+  {
+   "set": "Q3",
+   "number": "29",
+   "name": "Uproot",
+   "rarity": "Promo",
+   "usd": "0.69",
+   "usd_foil": null,
+   "tcgplayer_id": 722684
+  },
+  {
+   "set": "Q3",
+   "number": "30",
+   "name": "Regenerate",
+   "rarity": "Promo",
+   "usd": "0.20",
+   "usd_foil": null,
+   "tcgplayer_id": 722685
+  },
+  {
+   "set": "Q3",
+   "number": "31",
+   "name": "Ink Vortex",
+   "rarity": "Promo",
+   "usd": "0.53",
+   "usd_foil": null,
+   "tcgplayer_id": 722686
+  },
+  {
+   "set": "Q3",
+   "number": "32",
+   "name": "Unseen Attack",
+   "rarity": "Promo",
+   "usd": "0.41",
+   "usd_foil": null,
+   "tcgplayer_id": 722687
+  },
+  {
+   "set": "Q3",
+   "number": "33",
+   "name": "Overprune",
+   "rarity": "Promo",
+   "usd": "0.44",
+   "usd_foil": null,
+   "tcgplayer_id": 722688
+  },
+  {
+   "set": "Q3",
+   "number": "34",
+   "name": "Cut Down",
+   "rarity": "Promo",
+   "usd": "0.60",
+   "usd_foil": null,
+   "tcgplayer_id": 722689
+  },
+  {
+   "set": "Q3",
+   "number": "35",
+   "name": "Overgrown Defenses",
+   "rarity": "Promo",
+   "usd": "1.40",
+   "usd_foil": null,
+   "tcgplayer_id": 722691
+  },
+  {
+   "set": "Q3",
+   "number": "36",
+   "name": "Sprouting Seed",
+   "rarity": "Promo",
+   "usd": "0.18",
+   "usd_foil": null,
+   "tcgplayer_id": 722692
+  },
+  {
+   "set": "Q3",
+   "number": "37",
+   "name": "Story Star Cage",
+   "rarity": "Promo",
+   "usd": "0.18",
+   "usd_foil": null,
+   "tcgplayer_id": 722693
+  },
+  {
+   "set": "RPH",
+   "number": "1",
+   "name": "Everyone Knows Juanita",
+   "rarity": "Promo",
+   "usd": null,
+   "usd_foil": "0.85",
+   "tcgplayer_id": 722997
+  },
+  {
+   "set": "RPH",
+   "number": "2",
+   "name": "Tramp - Quick on His Feet",
+   "rarity": "Promo",
+   "usd": null,
+   "usd_foil": "0.33",
+   "tcgplayer_id": 722998
+  },
+  {
+   "set": "RPH",
+   "number": "3",
+   "name": "Arthur - Novice Blacksmith",
+   "rarity": "Promo",
+   "usd": null,
+   "usd_foil": "0.62",
+   "tcgplayer_id": 722999
+  },
+  {
+   "set": "RPH",
+   "number": "4",
+   "name": "Minnie Mouse - Urban Visionary",
+   "rarity": "Promo",
+   "usd": null,
+   "usd_foil": "0.57",
+   "tcgplayer_id": 723000
+  },
+  {
+   "set": "RPH",
+   "number": "5",
+   "name": "Nick Wilde - Providing Backup",
+   "rarity": "Promo",
+   "usd": null,
+   "usd_foil": "0.90",
+   "tcgplayer_id": 723002
+  }
+ ]
+}
