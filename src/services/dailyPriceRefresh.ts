@@ -1,11 +1,13 @@
 import { getLorcanaDatabase } from './DatabaseAccess';
 import { priceService } from './PriceService';
 import { checkPriceAlerts } from './priceAlerts';
+import { downloadFallbackPrices, getFallbackPrices, isFallbackDue } from './fallbackPrices';
 
 export const LAST_PRICE_UPDATE_KEY = 'last_price_update';
 const ONE_DAY_MS = 24 * 60 * 60 * 1000;
 
-export type DailyRefreshResult = { ran: boolean; updated: number; skipped: number };
+/** ran: the Lorcast refresh ran. filled: cards that got a TCGplayer fallback price. */
+export type DailyRefreshResult = { ran: boolean; updated: number; skipped: number; filled: number };
 
 let inFlight: Promise<DailyRefreshResult> | null = null;
 
@@ -17,35 +19,51 @@ export const isDailyPriceRefreshDue = async (): Promise<boolean> => {
     return Number.isNaN(last) || Date.now() - last >= ONE_DAY_MS;
 };
 
+/** The Lorcast refresh or the fallback-price download is due. */
+export const isAnyPriceRefreshDue = async (): Promise<boolean> =>
+    (await isDailyPriceRefreshDue()) || (await isFallbackDue());
+
 const run = async (): Promise<DailyRefreshResult> => {
-    if (!(await isDailyPriceRefreshDue())) {
-        return { ran: false, updated: 0, skipped: 0 };
+    const due = await isDailyPriceRefreshDue();
+    const fallbackDue = await isFallbackDue();
+    if (!due && !fallbackDue) {
+        return { ran: false, updated: 0, skipped: 0, filled: 0 };
     }
 
-    const db = await getLorcanaDatabase();
-    const { updated, skipped } = await priceService.updateAllPrices(1);
+    // TCGplayer prices for cards Lorcast has none for (see fallbackPrices.ts).
+    const fallback = fallbackDue ? await downloadFallbackPrices() : await getFallbackPrices();
 
-    // Record the run only if something was refreshed or nothing needed it. When
-    // offline every stale card is skipped, and the next run should try again.
-    if (updated > 0 || skipped === 0) {
-        await db.executeSql('INSERT OR REPLACE INTO lorcana_app_settings (key, value) VALUES (?, ?)', [
-            LAST_PRICE_UPDATE_KEY,
-            new Date().toISOString(),
-        ]);
+    let updated = 0;
+    let skipped = 0;
+    if (due) {
+        const db = await getLorcanaDatabase();
+        ({ updated, skipped } = await priceService.updateAllPrices(1, fallback));
+
+        // Record the run only if something was refreshed or nothing needed it. When
+        // offline every stale card is skipped, and the next run should try again.
+        if (updated > 0 || skipped === 0) {
+            await db.executeSql('INSERT OR REPLACE INTO lorcana_app_settings (key, value) VALUES (?, ?)', [
+                LAST_PRICE_UPDATE_KEY,
+                new Date().toISOString(),
+            ]);
+        }
     }
-    if (updated > 0) {
+    const filled = await priceService.fillUnpricedFromFallback(fallback);
+
+    if (updated > 0 || filled > 0) {
         try {
             await checkPriceAlerts();
         } catch (error) {
             console.error('[PriceRefresh] Price alert check failed:', error);
         }
     }
-    return { ran: true, updated, skipped };
+    return { ran: due, updated, skipped, filled };
 };
 
 /**
  * Refreshes every price by set (PriceService.updateAllPrices) if the last
- * refresh was over a day ago. Called a few seconds after app startup and by the
+ * refresh was over a day ago, and once a day downloads the TCGplayer fallback
+ * prices for cards Lorcast has none for. Called a few seconds after app startup and by the
  * Android background job (headless JS task 'PriceRefresh'); overlapping calls
  * share one run.
  */

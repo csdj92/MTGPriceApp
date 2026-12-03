@@ -17,7 +17,7 @@ import {
 import { getPreferredLorcastImageUrl } from '../utils/lorcastImage'
 import { buildLorcanaColorString } from '../utils/formatters'
 import { removeLegacyBundledRows } from './migrations/legacyBundledRows'
-import { isDailyPriceRefreshDue, runDailyPriceRefreshIfDue } from './dailyPriceRefresh'
+import { isAnyPriceRefreshDue, runDailyPriceRefreshIfDue } from './dailyPriceRefresh'
 
 // Enable promise support for SQLite
 enablePromise(true)
@@ -672,12 +672,12 @@ const scheduleBackgroundTasks = async (): Promise<void> => {
     // Once a day, a few seconds after startup so it doesn't slow the first screen.
     // The Android background job runs the same check (see dailyPriceRefresh.ts).
     try {
-        if (await isDailyPriceRefreshDue()) {
+        if (await isAnyPriceRefreshDue()) {
             setTimeout(() => {
                 runDailyPriceRefreshIfDue()
                     .then(result => {
-                        if (result.ran) {
-                            console.log(`[LorcanaService] Daily price update completed. Updated: ${result.updated}, Skipped: ${result.skipped}`);
+                        if (result.ran || result.filled > 0) {
+                            console.log(`[LorcanaService] Daily price update completed. Updated: ${result.updated}, Skipped: ${result.skipped}, TCGplayer fallback: ${result.filled}`);
                         }
                     })
                     .catch(error => console.error('[LorcanaService] Error during background price update:', error));

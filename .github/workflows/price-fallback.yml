@@ -1,0 +1,51 @@
+# Publishes TCGplayer prices for cards Lorcast lists without one (e.g. D23
+# Collection #7-16) to the price-data branch, once a day. The app downloads
+# price-data/tcgplayer-fallback.json with its daily price refresh.
+# Source: TCGCSV's daily copy of TCGplayer prices (updated ~20:00 UTC); the app
+# never calls TCGCSV directly, per https://tcgcsv.com/docs#usage-guidelines.
+name: TCGplayer fallback prices
+
+on:
+  schedule:
+    - cron: '45 21 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: price-fallback
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Build the price file
+        run: node scripts/price-sync/tcgcsvFallback.js "$RUNNER_TEMP/tcgplayer-fallback.json"
+
+      # One commit, replaced each day, so the branch never grows.
+      - name: Publish to the price-data branch
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir "$RUNNER_TEMP/publish" && cd "$RUNNER_TEMP/publish"
+          git init -q -b price-data
+          cp "$RUNNER_TEMP/tcgplayer-fallback.json" .
+          cat > README.md <<'EOF'
+          Generated daily by .github/workflows/price-fallback.yml on the default branch.
+          TCGplayer prices (via tcgcsv.com) for cards Lorcast lists without a price.
+          Do not edit: each run replaces this branch.
+          EOF
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .
+          git commit -q -m "TCGplayer fallback prices $(date -u +%F)"
+          git push -q -f "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" price-data

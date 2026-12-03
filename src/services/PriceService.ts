@@ -3,6 +3,7 @@ import { LorcastCard, lorcastAPI } from './LorcastAPIService';
 import { getPreferredLorcastImageUrl } from '../utils/lorcastImage';
 import { toStoredLorcanaPrices } from '../utils/effectivePrice';
 import { buildLorcanaUniqueId } from '../utils/lorcanaSetMapping';
+import { FallbackPrices, getFallbackPrices, hasPrice, withFallback } from './fallbackPrices';
 
 export type PriceLookupCard = {
     Name: string;
@@ -411,7 +412,8 @@ class PriceService {
             return lastKnown ?? { usd: null, usd_foil: null, tcgplayer_id: null };
         }
 
-        const price = this.toPricePayload(card, lorcastCard);
+        // Lorcast has no TCGplayer link for some promos; use the TCGplayer fallback then.
+        const price = withFallback(card.Unique_ID, this.toPricePayload(card, lorcastCard), await getFallbackPrices());
         const imageUrl = getPreferredLorcastImageUrl(lorcastCard);
 
         if (card.Unique_ID) {
@@ -461,7 +463,10 @@ class PriceService {
         return beforeCount - afterCount;
     }
 
-    async updateAllPrices(daysThreshold: number = 1): Promise<{ updated: number; skipped: number }> {
+    async updateAllPrices(
+        daysThreshold: number = 1,
+        fallback: FallbackPrices = new Map(),
+    ): Promise<{ updated: number; skipped: number }> {
         const db = await getLorcanaDatabase();
         const cutoffDate = new Date();
         cutoffDate.setDate(cutoffDate.getDate() - daysThreshold);
@@ -510,12 +515,12 @@ class PriceService {
                 stale.delete(cardId);
                 changes.push({
                     cardId,
-                    price: {
+                    price: withFallback(cardId, {
                         ...toStoredLorcanaPrices(lorcastCard.rarity, lorcastCard.prices?.usd, lorcastCard.prices?.usd_foil),
                         tcgplayer_id: lorcastCard.tcgplayer_id !== null && lorcastCard.tcgplayer_id !== undefined
                             ? String(lorcastCard.tcgplayer_id)
                             : null,
-                    },
+                    }, fallback),
                     imageUrl: getPreferredLorcastImageUrl(lorcastCard),
                 });
             }
@@ -551,6 +556,54 @@ class PriceService {
         }
         // Stale cards no listing returned (set failed to download, or card not on Lorcast).
         return { updated, skipped: stale.size };
+    }
+
+    /**
+     * Gives cards that have no stored price their fallback (TCGplayer) price,
+     * without waiting for their next Lorcast refresh. Returns how many changed.
+     */
+    async fillUnpricedFromFallback(fallback: FallbackPrices): Promise<number> {
+        if (fallback.size === 0) {
+            return 0;
+        }
+        const db = await getLorcanaDatabase();
+        const ids = [...fallback.keys()];
+        const [rows] = await db.executeSql(
+            `SELECT Unique_ID, price_usd, price_usd_foil FROM lorcana_cards
+             WHERE Unique_ID IN (${ids.map(() => '?').join(',')})`,
+            ids
+        );
+        const toFill: string[] = [];
+        for (let i = 0; i < rows.rows.length; i++) {
+            const row = rows.rows.item(i);
+            if (!hasPrice({ usd: row.price_usd, usd_foil: row.price_usd_foil })) {
+                toFill.push(row.Unique_ID);
+            }
+        }
+        if (toFill.length === 0) {
+            return 0;
+        }
+        await this.runExclusive(async () => {
+            await db.executeSql('BEGIN TRANSACTION');
+            try {
+                for (const cardId of toFill) {
+                    const price = fallback.get(cardId)!;
+                    const firstScan = await this.isFirstScan(cardId);
+                    await this.persistCurrentPrice(cardId, price, null);
+                    await this.savePriceHistory(cardId, price, firstScan);
+                }
+                await db.executeSql('COMMIT');
+            } catch (error) {
+                try {
+                    await db.executeSql('ROLLBACK');
+                } catch {
+                    // ignore rollback failure; the original error matters more
+                }
+                throw error;
+            }
+        });
+        this.notifyPricesRefreshed();
+        return toFill.length;
     }
 }
 
