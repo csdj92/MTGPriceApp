@@ -1,138 +1,156 @@
-import React, { useState } from 'react';
-import {
-    View,
-    StyleSheet,
-    Alert,
-    Modal,
-    TouchableOpacity,
-} from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import type { LorcanaCard } from '../../types/lorcana';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
+import type { LorcanaCard, LorcanaCardWithPrice } from '../../types/lorcana';
 import CardSearch from '../../components/CardSearch';
-import LorcanaCardList from '../../components/LorcanaCardList';
-import CollectionSelectionModal from '../../components/CollectionSelectionModal';
+import LorcanaCardModal from '../../components/lorcana/LorcanaCardModal';
 import BuyListFAB from '../../components/lorcana/BuyListFAB';
-import { addCardToLorcanaCollection, markCardAsCollected } from '../../services/LorcanaService';
-import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
+import { CollectionService } from '../../services/CollectionService';
+import { collectionEventEmitter } from '../../services/ExportService';
+import { getLorcanaCardWithPrice } from '../../services/LorcanaService';
+import { BrowseCard, getOwnedCopies } from '../../services/cardBrowseSearch';
+import { removeCopiesFromCollection } from '../../services/scanCollectionSync';
 import { useTheme } from '../../context/ThemeContext';
-const Icon = MaterialCommunityIcons as any;
 
+const UNDO_MS = 5000;
+
+type LastAdd = { card: BrowseCard; collectionId: string };
 
 const SearchScreen = () => {
-    const [selectedCard, setSelectedCard] = useState<LorcanaCard | null>(null);
-    const [isCollectionModalVisible, setIsCollectionModalVisible] = useState(false);
-    const [isCardDetailsVisible, setIsCardDetailsVisible] = useState(false);
     const { theme } = useTheme();
+    const [refreshKey, setRefreshKey] = useState(0);
+    const [selected, setSelected] = useState<LorcanaCardWithPrice | null>(null);
+    const [selectedCollectionId, setSelectedCollectionId] = useState<string | undefined>();
+    const [lastAdd, setLastAdd] = useState<LastAdd | null>(null);
+    const undoTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-    const handleCardSelect = (card: LorcanaCard) => {
-        setSelectedCard(card);
-        setIsCardDetailsVisible(true);
+    const refresh = useCallback(() => setRefreshKey(k => k + 1), []);
+    const collectionChanged = useCallback(() => {
+        refresh();
+        collectionEventEmitter.emit('collectionsUpdated', { type: 'search', timestamp: new Date().toISOString() });
+    }, [refresh]);
+
+    // Owned counts may have changed on another tab.
+    const focused = useRef(false);
+    useFocusEffect(useCallback(() => {
+        if (focused.current) refresh();
+        focused.current = true;
+    }, [refresh]));
+
+    useEffect(() => () => { if (undoTimer.current) clearTimeout(undoTimer.current); }, []);
+
+    /** Loads the full card plus the collection copies the detail sheet's +/- edit. */
+    const loadDetails = useCallback(async (cardId: string) => {
+        const [card, copies] = await Promise.all([getLorcanaCardWithPrice(cardId), getOwnedCopies(cardId)]);
+        if (!card) return;
+        setSelected(current => (current && current.Unique_ID !== cardId ? current : {
+            ...card,
+            collected: Boolean(copies),
+            quantity_normal: copies?.normal ?? 0,
+            quantity_foil: copies?.foil ?? 0,
+        }));
+        setSelectedCollectionId(copies?.collectionId);
+    }, []);
+
+    const openCard = useCallback((card: BrowseCard) => {
+        setSelected({ ...(card as unknown as LorcanaCardWithPrice), collected: card.owned > 0 });
+        setSelectedCollectionId(undefined);
+        loadDetails(card.Unique_ID).catch(error => console.error('[SearchScreen] Could not load card:', error));
+    }, [loadDetails]);
+
+    const showUndo = (add: LastAdd) => {
+        if (undoTimer.current) clearTimeout(undoTimer.current);
+        setLastAdd(add);
+        undoTimer.current = setTimeout(() => setLastAdd(null), UNDO_MS);
     };
 
-    const handleAddToCollection = (card: LorcanaCard) => {
-        setIsCardDetailsVisible(false);
-        setSelectedCard(card);
-        setIsCollectionModalVisible(true);
-    };
-
-    const handleCollectionSelect = async (collectionId: string) => {
-        if (!selectedCard) return;
-
+    const quickAdd = useCallback(async (card: BrowseCard) => {
         try {
-            await addCardToLorcanaCollection(selectedCard.Unique_ID, collectionId);
-            await markCardAsCollected(selectedCard.Unique_ID);
-            Alert.alert('Success', `Added ${selectedCard.Name} to collection`);
+            const collectionId = await CollectionService.addLorcanaCard(card as unknown as LorcanaCard);
+            if (!collectionId) return;
+            collectionChanged();
+            showUndo({ card, collectionId });
         } catch (error) {
-            console.error('Error adding card to collection:', error);
-            Alert.alert('Error', 'Failed to add card to collection');
-        } finally {
-            setIsCollectionModalVisible(false);
-            setSelectedCard(null);
+            console.error('[SearchScreen] Could not add card:', error);
+        }
+    }, [collectionChanged]);
+
+    const undo = async () => {
+        if (!lastAdd) return;
+        const { card, collectionId } = lastAdd;
+        setLastAdd(null);
+        try {
+            await removeCopiesFromCollection(card.Unique_ID, collectionId, 1, 0);
+            collectionChanged();
+        } catch (error) {
+            console.error('[SearchScreen] Could not undo add:', error);
         }
     };
 
-    const renderCardDetailsModal = () => (
-        <Modal
-            visible={isCardDetailsVisible}
-            animationType="slide"
-            onRequestClose={() => setIsCardDetailsVisible(false)}
-        >
-            <SafeAreaView style={[styles.modalContainer, { backgroundColor: theme.background }]}>
-                <View style={[styles.modalHeader, { backgroundColor: theme.surface, borderBottomColor: theme.border }]}>
-                    <TouchableOpacity
-                        onPress={() => setIsCardDetailsVisible(false)}
-                        style={styles.closeButton}
-                    >
-                        <Icon name="close" size={24} color={theme.textSecondary} />
-                    </TouchableOpacity>
-                </View>
-                {selectedCard && (
-                    <LorcanaCardList
-                        cards={[selectedCard]}
-                        isLoading={false}
-                        onCardPress={() => {}}
-                        onAddToCollection={(card) => {
-                            if (card && card.Unique_ID) {
-                                handleAddToCollection(card as LorcanaCard);
-                            }
-                        }}
-                    />
-                )}
-            </SafeAreaView>
-        </Modal>
-    );
+    const addFromDetails = async () => {
+        if (!selected) return;
+        await quickAdd(selected as unknown as BrowseCard);
+        await loadDetails(selected.Unique_ID);
+    };
+
+    const quantityChanged = async () => {
+        if (selected) await loadDetails(selected.Unique_ID);
+        collectionChanged();
+    };
 
     return (
         <View style={[styles.root, { backgroundColor: theme.background }]}>
-            <View style={[styles.container, { backgroundColor: theme.background }]}>
-                <View style={styles.searchContainer}>
-                    <CardSearch
-                        onCardSelect={handleCardSelect}
-                        onAddToCollection={handleAddToCollection}
-                        placeholder="Search for cards..."
-                        autoFocus={true}
-                        showResults={true}
-                    />
+            <CardSearch
+                onCardPress={openCard}
+                onQuickAdd={quickAdd}
+                refreshKey={refreshKey}
+                placeholder="Search by name or number"
+            />
+
+            <LorcanaCardModal
+                card={selected}
+                visible={!!selected}
+                onClose={() => setSelected(null)}
+                onDelete={() => setSelected(null)}
+                onAddToCollection={addFromDetails}
+                collectionId={selectedCollectionId}
+                onQuantityChange={quantityChanged}
+                priceData={selected?.prices}
+            />
+
+            {lastAdd ? (
+                <View style={[styles.snackbar, { backgroundColor: theme.text }]}>
+                    <Text style={[styles.snackText, { color: theme.background }]} numberOfLines={2}>
+                        Added {lastAdd.card.Name} to {lastAdd.card.Set_Name ?? 'your collection'}
+                    </Text>
+                    <TouchableOpacity onPress={undo} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+                        <Text style={[styles.undo, { color: theme.primary }]}>UNDO</Text>
+                    </TouchableOpacity>
                 </View>
-
-                <CollectionSelectionModal
-                    visible={isCollectionModalVisible}
-                    onClose={() => setIsCollectionModalVisible(false)}
-                    onSelect={handleCollectionSelect}
-                />
-
-                {renderCardDetailsModal()}
-            </View>
-
-            <BuyListFAB />
+            ) : (
+                <BuyListFAB />
+            )}
         </View>
     );
 };
 
 const styles = StyleSheet.create({
-    root: {
-        flex: 1,
-    },
-    container: {
-        flex: 1,
-    },
-    searchContainer: {
-        flex: 1,
-        position: 'relative',
-        zIndex: 1,
-    },
-    modalContainer: {
-        flex: 1,
-    },
-    modalHeader: {
+    root: { flex: 1 },
+    snackbar: {
+        position: 'absolute',
+        left: 12,
+        right: 12,
+        bottom: 16,
         flexDirection: 'row',
         alignItems: 'center',
-        padding: 16,
-        borderBottomWidth: 1,
+        gap: 12,
+        paddingHorizontal: 16,
+        paddingVertical: 12,
+        borderRadius: 10,
+        elevation: 6,
     },
-    closeButton: {
-        padding: 8,
-    },
+    snackText: { flex: 1, fontSize: 14 },
+    undo: { fontSize: 14, fontWeight: '800' },
 });
 
 export default SearchScreen;

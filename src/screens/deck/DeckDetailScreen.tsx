@@ -431,13 +431,12 @@ const AddCardModal: React.FC<{
                 {/* Content */}
                 {tab === 'search' ? (
                     <CardSearch
-                        onCardSelect={(card) => {
+                        onCardPress={(card) => {
                             onAdd(card);
                             onClose();
                         }}
                         placeholder="Search for a card..."
                         autoFocus
-                        showResults
                     />
                 ) : (
                     loadingCollection ? (
