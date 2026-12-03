@@ -18,6 +18,7 @@ import {
     removeFromWatchlist,
     type WatchlistEntry,
 } from '../../services/WatchlistService';
+import { afterTargetsSaved } from '../../services/priceAlerts';
 import { getImageSource } from '../../utils/imageUtils';
 import { inkColor } from '../../utils/formatters';
 import { Icon } from '../../utils/icons';
@@ -204,9 +205,11 @@ const WatchlistScreen: React.FC = () => {
 
     const handleSave = async (buy: number | null, sell: number | null) => {
         if (!editing) return;
-        await upsertWatchlistEntry(editing.card_id, buy, sell);
+        const met = await upsertWatchlistEntry(editing.card_id, buy, sell);
+        const name = editing.card.Name;
         setEditing(null);
         await load();
+        await afterTargetsSaved(name, buy !== null || sell !== null, met);
     };
 
     const handleRemove = (entry: WatchlistEntry) => {

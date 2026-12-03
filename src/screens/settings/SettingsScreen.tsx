@@ -8,6 +8,7 @@ import {
     ScrollView,
     Alert,
     ActivityIndicator,
+    Linking,
 } from 'react-native';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 const Icon = MaterialCommunityIcons as any;
@@ -19,6 +20,22 @@ import { useTheme } from '../../context/ThemeContext';
 import { imageCacheService, type DownloadProgress, type CacheStats } from '../../services/ImageCacheService';
 import { BackupError, summarizeBackup } from '../../services/BackupService';
 import { pickBackup, restoreWithUndo, shareBackup } from '../../services/backupFiles';
+import {
+    arePriceAlertsEnabled,
+    ensureNotificationPermission,
+    setPriceAlertsEnabled,
+    showNotification,
+} from '../../services/priceAlerts';
+
+const explainNotificationsOff = () =>
+    Alert.alert(
+        'Notifications are off',
+        'Allow notifications for this app in Android settings to get price alerts.',
+        [
+            { text: 'Not now', style: 'cancel' },
+            { text: 'Open settings', onPress: () => Linking.openSettings() },
+        ],
+    );
 
 
 interface SettingsSectionProps {
@@ -79,7 +96,6 @@ const SettingsItem: React.FC<SettingsItemProps> = ({
 };
 
 const SettingsScreen = () => {
-    const [notifications, setNotifications] = useState(true);
     const [priceAlerts, setPriceAlerts] = useState(true);
     const { isDark, setDarkMode, theme } = useTheme();
     const [isImportingCards, setIsImportingCards] = useState(false);
@@ -88,6 +104,30 @@ const SettingsScreen = () => {
     const [cacheStats, setCacheStats] = useState<CacheStats | null>(null);
     const [isDownloadingImages, setIsDownloadingImages] = useState(false);
     const [backupBusy, setBackupBusy] = useState<'backup' | 'restore' | null>(null);
+
+    useEffect(() => {
+        arePriceAlertsEnabled().then(setPriceAlerts).catch(() => {});
+    }, []);
+
+    const handlePriceAlertsChange = async (enabled: boolean) => {
+        setPriceAlerts(enabled);
+        await setPriceAlertsEnabled(enabled);
+        if (enabled && !(await ensureNotificationPermission())) {
+            explainNotificationsOff();
+        }
+    };
+
+    const handleTestAlert = async () => {
+        if (!(await ensureNotificationPermission())) {
+            explainNotificationsOff();
+            return;
+        }
+        await showNotification(
+            'test',
+            'Price alerts are working',
+            "You'll get a notification like this when a watched card reaches your buy or sell price. Tap it to open your watchlist.",
+        );
+    };
 
     // Load cache stats on component mount
     useEffect(() => {
@@ -337,19 +377,20 @@ const SettingsScreen = () => {
         <ScrollView style={[styles.container, { backgroundColor: theme.background }]}>
             <SettingsSection title="Preferences">
                 <SettingsItem
-                    icon="bell-outline"
-                    title="Notifications"
-                    subtitle="Enable push notifications"
-                    value={notifications}
-                    onValueChange={setNotifications}
-                />
-                <SettingsItem
-                    icon="currency-usd"
+                    icon="bell-ring-outline"
                     title="Price Alerts"
-                    subtitle="Get notified of price changes"
+                    subtitle="Notify me when a watched card reaches my buy or sell price (checked with the daily price update)"
                     value={priceAlerts}
-                    onValueChange={setPriceAlerts}
+                    onValueChange={handlePriceAlertsChange}
                 />
+                {priceAlerts && (
+                    <SettingsItem
+                        icon="bell-check-outline"
+                        title="Send a test alert"
+                        subtitle="Check that notifications reach this phone"
+                        onPress={handleTestAlert}
+                    />
+                )}
                 <SettingsItem
                     icon="theme-light-dark"
                     title="Dark Mode"

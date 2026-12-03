@@ -30,6 +30,7 @@ import {
     upsertWatchlistEntry,
     removeFromWatchlist,
 } from '../../services/WatchlistService';
+import { afterTargetsSaved } from '../../services/priceAlerts';
 import { addToBuyList, isInBuyList, subscribeBuyList, unsubscribeBuyList } from '../../services/BuyListService';
 import { Icon } from '../../utils/icons';
 import FoilShimmer, { shouldShimmer } from './FoilShimmer';
@@ -256,7 +257,7 @@ const qtyStyles = StyleSheet.create({
 });
 
 // ─── WatchButton (unchanged) ─────────────────────────────────────────────────
-const WatchButton: React.FC<{ cardId: string; theme: any }> = ({ cardId, theme }) => {
+const WatchButton: React.FC<{ cardId: string; cardName: string; theme: any }> = ({ cardId, cardName, theme }) => {
     const [watched, setWatched]     = useState(false);
     const [showModal, setShowModal] = useState(false);
     const [buyText, setBuyText]     = useState('');
@@ -276,9 +277,10 @@ const WatchButton: React.FC<{ cardId: string; theme: any }> = ({ cardId, theme }
     const handleSave = async () => {
         const buy  = buyText.trim()  ? parseFloat(buyText)  : null;
         const sell = sellText.trim() ? parseFloat(sellText) : null;
-        await upsertWatchlistEntry(cardId, buy, sell);
+        const met = await upsertWatchlistEntry(cardId, buy, sell);
         setWatched(true);
         setShowModal(false);
+        await afterTargetsSaved(cardName, buy !== null || sell !== null, met);
     };
 
     const handleRemove = async () => {
@@ -619,7 +621,7 @@ const LorcanaCardModal: React.FC<LorcanaCardModalProps> = React.memo(({
 
                         {/* Watch button */}
                         <View style={styles.watchContainer}>
-                            <WatchButton cardId={card.Unique_ID} theme={theme} />
+                            <WatchButton cardId={card.Unique_ID} cardName={card.Name} theme={theme} />
                         </View>
                     </ScrollView>
 

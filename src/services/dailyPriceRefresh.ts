@@ -1,5 +1,6 @@
 import { getLorcanaDatabase } from './DatabaseAccess';
 import { priceService } from './PriceService';
+import { checkPriceAlerts } from './priceAlerts';
 
 export const LAST_PRICE_UPDATE_KEY = 'last_price_update';
 const ONE_DAY_MS = 24 * 60 * 60 * 1000;
@@ -31,6 +32,13 @@ const run = async (): Promise<DailyRefreshResult> => {
             LAST_PRICE_UPDATE_KEY,
             new Date().toISOString(),
         ]);
+    }
+    if (updated > 0) {
+        try {
+            await checkPriceAlerts();
+        } catch (error) {
+            console.error('[PriceRefresh] Price alert check failed:', error);
+        }
     }
     return { ran: true, updated, skipped };
 };

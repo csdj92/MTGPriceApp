@@ -3,7 +3,7 @@
  * (Android WorkManager -> headless JS task 'PriceRefresh').
  */
 import {afterEach, beforeEach, describe, expect, it, jest} from '@jest/globals';
-import {openTestDb, TestDb} from '../testing/sqliteTestDb';
+import {openTestDb, seedPrice, TestDb} from '../testing/sqliteTestDb';
 
 let mockDb: TestDb;
 jest.mock('../src/services/DatabaseAccess', () => ({
@@ -87,6 +87,19 @@ describe('runDailyPriceRefreshIfDue', () => {
     expect(result.ran).toBe(true);
     expect(result.updated).toBe(0);
     expect(lastUpdate()).toBe(before);
+  });
+
+  it('sends a price alert when the refresh brings a watched card to its target', async () => {
+    const mockShow = jest.fn(async (..._a: unknown[]) => true);
+    require('react-native').NativeModules.PriceAlertNotifier = {show: mockShow, areEnabled: async () => true};
+    const {upsertWatchlistEntry} = require('../src/services/WatchlistService');
+    const [{Unique_ID: id}] = mockDb.all("SELECT Unique_ID FROM lorcana_cards WHERE Set_Num = 5 AND Card_Num = 1") as {Unique_ID: string}[];
+    seedPrice(mockDb, id, {usd: 5, usd_foil: null, last_updated: new Date(Date.now() - 48 * HOUR).toISOString()});
+    await upsertWatchlistEntry(id, 2, null);
+
+    setLastUpdate(25 * HOUR);
+    await runDailyPriceRefreshIfDue(); // the set refresh prices it at $1.00
+    expect(mockShow).toHaveBeenCalledWith(`buy:${id}`, expect.stringContaining('Buy price reached'), 'Now $1.00, at or below your target of $2.00.');
   });
 
   it('shares one refresh when startup and the background job overlap', async () => {

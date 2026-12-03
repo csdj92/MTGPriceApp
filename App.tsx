@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { NavigationContainer } from '@react-navigation/native';
+import { NavigationContainer, LinkingOptions } from '@react-navigation/native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import AppNavigator from './src/navigation/AppNavigator';
+import AppNavigator, { RootStackParamList } from './src/navigation/AppNavigator';
 import LoadingScreen from './src/components/LoadingScreen';
 import 'react-native-reanimated';
 import { collectionCacheService } from './src/services/CollectionCacheService';
@@ -11,6 +11,15 @@ import ErrorBoundary from './src/components/ErrorBoundary';
 import DatabaseErrorScreen from './src/components/DatabaseErrorScreen';
 import { ThemeProvider, useTheme } from './src/context/ThemeContext';
 import AppStartup from './src/services/AppStartup';
+
+// Price-alert notifications open lorcanacollector://watchlist (PriceAlertModule.kt).
+const linking: LinkingOptions<RootStackParamList> = {
+  prefixes: ['lorcanacollector://'],
+  config: {
+    initialRouteName: 'MainTabs',
+    screens: { Watchlist: 'watchlist' },
+  },
+};
 
 const buildStartupCompletionMessage = (importedSetNames: string[]): string => {
   if (importedSetNames.length === 0) {
@@ -98,7 +107,7 @@ const AppContent = () => {
   }
 
   return (
-    <NavigationContainer>
+    <NavigationContainer linking={linking}>
       <StatusBar barStyle={theme.statusBar} />
       <AppNavigator />
     </NavigationContainer>

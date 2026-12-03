@@ -42,5 +42,5 @@ class BackgroundPackage : ReactPackage {
   ): List<ViewManager<View, ReactShadowNode<*>>> = emptyList()
 
   override fun createNativeModules(reactContext: ReactApplicationContext): List<NativeModule> =
-      listOf(HeadlessTaskSupportModule(reactContext))
+      listOf(HeadlessTaskSupportModule(reactContext), PriceAlertModule(reactContext))
 }

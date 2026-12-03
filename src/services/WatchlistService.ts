@@ -1,5 +1,6 @@
 import { getLorcanaDatabase } from './DatabaseAccess';
 import type { LorcanaCard } from '../types/lorcana';
+import { syncAlertFlags } from './priceAlerts';
 
 const getDB = () => getLorcanaDatabase();
 
@@ -79,13 +80,15 @@ export const upsertWatchlistEntry = async (
     cardId: string,
     targetBuy: number | null,
     targetSell: number | null
-): Promise<void> => {
+): Promise<{ buy: boolean; sell: boolean }> => {
     const db = await getDB();
     await db.executeSql(
         `INSERT OR REPLACE INTO lorcana_price_watchlist (card_id, target_buy, target_sell, created_at)
          VALUES (?, ?, ?, COALESCE((SELECT created_at FROM lorcana_price_watchlist WHERE card_id = ?), ?))`,
         [cardId, targetBuy, targetSell, cardId, new Date().toISOString()]
     );
+    // Targets already met show in the app now; only later crossings notify.
+    return syncAlertFlags(cardId);
 };
 
 export const removeFromWatchlist = async (cardId: string): Promise<void> => {
@@ -98,9 +101,11 @@ export const getAlertCount = async (): Promise<number> => {
     const [result] = await db.executeSql(
         `SELECT COUNT(*) as count
          FROM lorcana_price_watchlist w
+         JOIN lorcana_cards lc ON lc.Unique_ID = w.card_id
          LEFT JOIN lorcana_card_prices lcp ON lcp.card_id = w.card_id
-         WHERE (w.target_buy IS NOT NULL AND lcp.usd IS NOT NULL AND CAST(lcp.usd AS REAL) <= w.target_buy)
-            OR (w.target_sell IS NOT NULL AND lcp.usd IS NOT NULL AND CAST(lcp.usd AS REAL) >= w.target_sell)`
+         WHERE (w.target_buy IS NOT NULL AND CAST(COALESCE(lcp.usd, lc.price_usd) AS REAL) > 0
+                AND CAST(COALESCE(lcp.usd, lc.price_usd) AS REAL) <= w.target_buy)
+            OR (w.target_sell IS NOT NULL AND CAST(COALESCE(lcp.usd, lc.price_usd) AS REAL) >= w.target_sell)`
     );
     return result.rows.item(0).count;
 };
