@@ -78,10 +78,12 @@ export const useLorcanaScanHistory = (): UseLorcanaScanHistoryReturn => {
       setLorcanaScannedCards((prev) => {
         const idx = prev.findIndex((c) => c.id === vm.uuid);
         if (idx !== -1) {
+          // New objects, not mutation: these counts decide what the collection holds.
           const updated = [...prev];
           const existing = updated[idx];
-          if (isFoil) existing.foilCount += 1;
-          else existing.normalCount += 1;
+          updated[idx] = isFoil
+            ? { ...existing, foilCount: existing.foilCount + 1 }
+            : { ...existing, normalCount: existing.normalCount + 1 };
           return updated;
         }
         const newCard: LorcanaScannedCard = {
@@ -111,36 +113,34 @@ export const useLorcanaScanHistory = (): UseLorcanaScanHistoryReturn => {
   );
 
   const toggleFoil = useCallback((id: string) => {
-    setLorcanaScannedCards((prev) => {
-      const idx = prev.findIndex((c) => c.id === id);
-      if (idx === -1) return prev;
-      const updated = [...prev];
-      const card = updated[idx];
-      // Toggle logic: if currently foilCount>0 treat as foil copy, else normal.
-      if (card.isFoil) {
-        // Switch to non-foil
-        card.isFoil = false;
-        card.normalCount += 1;
-        if (card.foilCount > 0) card.foilCount -= 1;
-      } else {
-        // Switch to foil
-        card.isFoil = true;
-        card.foilCount += 1;
-        if (card.normalCount > 0) card.normalCount -= 1;
+    // Moves one copy between normal and foil.
+    setLorcanaScannedCards((prev) => prev.map(card => {
+      if (card.id !== id) return card;
+      if (card.isFoil && card.foilCount > 0) {
+        return { ...card, isFoil: false, foilCount: card.foilCount - 1, normalCount: card.normalCount + 1 };
       }
-      return updated;
-    });
+      if (!card.isFoil && card.normalCount > 0) {
+        return { ...card, isFoil: true, normalCount: card.normalCount - 1, foilCount: card.foilCount + 1 };
+      }
+      return { ...card, isFoil: !card.isFoil };
+    }));
   }, []);
 
+  // + adds a copy of the kind shown (foil or normal); - takes one away, normal first.
   const incrementCard = useCallback((id: string) => {
-    setLorcanaScannedCards((prev) => prev.map(c => c.id === id ? { ...c, normalCount: c.normalCount + 1 } : c));
+    setLorcanaScannedCards((prev) => prev.map(c => {
+      if (c.id !== id) return c;
+      return c.isFoil ? { ...c, foilCount: c.foilCount + 1 } : { ...c, normalCount: c.normalCount + 1 };
+    }));
   }, []);
 
   const decrementCard = useCallback((id: string) => {
     setLorcanaScannedCards((prev) => prev.map(c => {
       if (c.id !== id) return c;
-      const newNormal = Math.max(0, c.normalCount - 1);
-      return { ...c, normalCount: newNormal };
+      if (c.isFoil && c.foilCount > 0) return { ...c, foilCount: c.foilCount - 1 };
+      if (c.normalCount > 0) return { ...c, normalCount: c.normalCount - 1 };
+      if (c.foilCount > 0) return { ...c, foilCount: c.foilCount - 1 };
+      return c;
     }));
   }, []);
 

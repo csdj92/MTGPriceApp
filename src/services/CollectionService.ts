@@ -12,22 +12,24 @@ import type { LorcanaCard } from '../types/lorcana';
  */
 export const CollectionService = {
   /**
-   * Add a Lorcana card to its set collection and mark it as collected.
-   * No-ops silently if the card is missing Set_ID or Set_Name.
+   * Add one copy (normal or foil) of a Lorcana card to its set collection and mark it
+   * as collected. Returns the collection id, or null if the card has no set info.
    */
-  async addLorcanaCard(card: LorcanaCard): Promise<void> {
+  async addLorcanaCard(card: LorcanaCard, isFoil: boolean = false): Promise<string | null> {
     const { Set_ID, Set_Name, Unique_ID } = card;
     if (!Set_ID || !Set_Name) {
       Logger.debug('[CollectionService] Skipping card without set info:', Unique_ID);
-      return;
+      return null;
     }
 
-    Logger.debug('[CollectionService] Adding card to collection:', Unique_ID);
+    Logger.debug('[CollectionService] Adding card to collection:', Unique_ID, isFoil ? '(foil)' : '');
     const setCollectionId = await getOrCreateLorcanaSetCollection(Set_ID, Set_Name);
-    if (setCollectionId) {
-      await addCardToLorcanaCollection(Unique_ID, setCollectionId);
-      await markCardAsCollected(Unique_ID);
-      Logger.debug('[CollectionService] Card added successfully:', Unique_ID);
+    if (!setCollectionId) {
+      return null;
     }
+    await addCardToLorcanaCollection(Unique_ID, setCollectionId, isFoil);
+    await markCardAsCollected(Unique_ID);
+    Logger.debug('[CollectionService] Card added successfully:', Unique_ID);
+    return setCollectionId;
   },
 };

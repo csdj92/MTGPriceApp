@@ -27,6 +27,7 @@ import { searchLorcanaCards } from '../../services/LorcanaService';
 import CardScanner from '../../components/CardScanner';
 import { OcrService } from '../../services/OcrService';
 import { CameraService } from '../../services/CameraService';
+import { useScanCollectionSync } from '../../hooks/useScanCollectionSync';
 import { ScanConfirmer } from '../../services/scanConfirmer';
 import { CardSearchService } from '../../services/CardSearchService';
 import { CollectionService } from '../../services/CollectionService';
@@ -59,6 +60,14 @@ const PriceLookupScreen: React.FC<Props> = () => {
     decrementCard,
     toggleFoil,
   } = useLorcanaScanHistory();
+  const { track: trackScannedCopy, forget: forgetScannedCopies } = useScanCollectionSync(
+    lorcanaScannedCards,
+    copies => showScanFeedback(`Removed ${copies} ${copies === 1 ? 'copy' : 'copies'} from your collection`),
+  );
+  // Foil or normal for everything scanned until switched; a ref so in-flight scans read the latest.
+  const [scanFoil, setScanFoil] = useState(false);
+  const scanFoilRef = useRef(false);
+  scanFoilRef.current = scanFoil;
 
   const [search, setSearch]                     = useState('');
   const [isLoading, setIsLoading]               = useState(false);
@@ -131,6 +140,15 @@ const PriceLookupScreen: React.FC<Props> = () => {
     }
   };
 
+  /** Adds one copy to the collection and the scan list; list edits can take it back. */
+  const addScannedCopy = async (card: LorcanaDbCard) => {
+    const isFoil = scanFoilRef.current;
+    const collectionId = await CollectionService.addLorcanaCard(card, isFoil);
+    if (collectionId) trackScannedCopy(card.Unique_ID, collectionId, isFoil);
+    addLorcanaCard(card, isFoil);
+    setNewToCollectionCards(prev => new Set(prev).add(card.Unique_ID));
+  };
+
   const handleOcrScan = async (result: OcrResult) => {
     if (isVerifyingRef.current || isVerifying) return;
     try {
@@ -160,9 +178,7 @@ const PriceLookupScreen: React.FC<Props> = () => {
             : { kind: 'multiple' as const, cards: found.cards as LorcanaDbCard[] };
       const next = scanConfirmerRef.current.observe(identified);
       if (next.action === 'accept') {
-        await CollectionService.addLorcanaCard(next.card);
-        addLorcanaCard(next.card);
-        setNewToCollectionCards(prev => new Set(prev).add(next.card.Unique_ID));
+        await addScannedCopy(next.card);
       } else if (next.action === 'pick') {
         setMultiCards(next.cards);
         setMultiModalVisible(true);
@@ -252,7 +268,7 @@ const PriceLookupScreen: React.FC<Props> = () => {
         {hasCards ? (
           <TouchableOpacity
             style={[styles.clearBtn, { borderColor: theme.error || '#E74C3C' }]}
-            onPress={clearScans}
+            onPress={() => { forgetScannedCopies(); clearScans(); }}
             activeOpacity={0.8}
           >
             <Icon name="delete-outline" size={18} color={theme.error || '#E74C3C'} />
@@ -327,6 +343,12 @@ const PriceLookupScreen: React.FC<Props> = () => {
             <CameraControls
               isScanningPaused={isScanningPaused}
               onPausePress={() => setIsScanningPaused(p => !p)}
+              isFoil={scanFoil}
+              onFoilPress={() => {
+                const next = !scanFoil;
+                setScanFoil(next);
+                showScanFeedback(next ? 'Adding scans as foil' : 'Adding scans as normal');
+              }}
               onClosePress={() => { setCameraModalShown(false); setCameraActive(false); }}
             />
           </View>
@@ -339,9 +361,7 @@ const PriceLookupScreen: React.FC<Props> = () => {
         onClose={() => { setMultiModalVisible(false); setIsScanningPaused(false); }}
         cards={multiCards}
         onSelect={async (card: LorcanaDbCard) => {
-          await CollectionService.addLorcanaCard(card);
-          addLorcanaCard(card);
-          setNewToCollectionCards(prev => new Set(prev).add(card.Unique_ID));
+          await addScannedCopy(card);
           setMultiModalVisible(false);
           setIsScanningPaused(false);
         }}
